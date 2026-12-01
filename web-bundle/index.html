@@ -122,7 +122,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-01 08:40 UTC";</script>
+<script>window.__BUNDLE__="2026-12-01 08:45 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -219,6 +219,7 @@ on('notify',o=>{ const d=DEVREG[o.address]; if(!d)return;
   const p=parseTelegram(unhex(o.hex)); if(!p)return;
   if(p.type===TG.LoginReply){ d.loginResult=p.payload[0]; diag('LOGIN result='+d.loginResult);
     d.ledGreen();                 // Linse grün nach erfolgreichem Login
+    d.mtu(300);                   // große MTU anfordern (→ ~192) – erst danach antwortet der Melder auf Datenabfragen
     if(d._onLogin){const f=d._onLogin;d._onLogin=null;f();} }
 });
 
@@ -555,8 +556,13 @@ function backToScan(){ state.selAddr=null; state.selState=null; state.pending=nu
 on('notify',o=>{ const d=state.dev; if(!d||o.address!==d.address)return;
   const bytes=unhex(o.hex); d.frames.unshift(o.hex); if(d.frames.length>30)d.frames.pop();
   const p=parseTelegram(bytes);
-  if(p){ if(p.name==='GetSensorSwVersionReply'||p.type===298){ d.sw=String.fromCharCode(...p.payload.filter(x=>x)).trim()||hex(p.payload); }
-    if(p.name==='GetSensorErrorStateReply'||p.type===316){ d.live.error=hex(p.payload); } }
+  if(p){
+    if(p.type===298){ d.sw=String.fromCharCode(...p.payload.filter(x=>x)).trim()||hex(p.payload); }
+    else if(p.type===316){ d.live.error = p.payload.every(x=>x===0)?'Kein Fehler':hex(p.payload); }
+    else if(p.type===268){ d.userCfg=p.payload.slice(); }   // UserConfig (Rohdaten)
+    else if(p.type===266){ d.profile=p.payload.slice(); }   // SensorProfile (Rohdaten)
+    else if(p.type===539){ d.hw=hex(p.payload); }           // HW-Revision
+  }
   if($('#s-detector').classList.contains('on')) screenDetector();
 });
 on('bond',o=>{ const d=state.dev; if(d&&o.address===d.address){ d.bond=o.state; if($('#s-detector').classList.contains('on'))screenDetector(); } });
@@ -610,6 +616,7 @@ function screenDetector(){
     b.appendChild(mk('Produkt', d.pn||'—'));
     b.appendChild(mk('MAC', d.address));
     b.appendChild(mk('Firmware', d.sw));
+    b.appendChild(mk('HW-Revision', d.hw));
     b.appendChild(mk('Fehlerstatus', d.live.error));
     b.appendChild(mk('Empfangene Telegramme', d.frames.length));
 

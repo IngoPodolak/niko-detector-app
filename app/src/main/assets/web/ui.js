@@ -149,8 +149,13 @@ function backToScan(){ state.selAddr=null; state.selState=null; state.pending=nu
 on('notify',o=>{ const d=state.dev; if(!d||o.address!==d.address)return;
   const bytes=unhex(o.hex); d.frames.unshift(o.hex); if(d.frames.length>30)d.frames.pop();
   const p=parseTelegram(bytes);
-  if(p){ if(p.name==='GetSensorSwVersionReply'||p.type===298){ d.sw=String.fromCharCode(...p.payload.filter(x=>x)).trim()||hex(p.payload); }
-    if(p.name==='GetSensorErrorStateReply'||p.type===316){ d.live.error=hex(p.payload); } }
+  if(p){
+    if(p.type===298){ d.sw=String.fromCharCode(...p.payload.filter(x=>x)).trim()||hex(p.payload); }
+    else if(p.type===316){ d.live.error = p.payload.every(x=>x===0)?'Kein Fehler':hex(p.payload); }
+    else if(p.type===268){ d.userCfg=p.payload.slice(); }   // UserConfig (Rohdaten)
+    else if(p.type===266){ d.profile=p.payload.slice(); }   // SensorProfile (Rohdaten)
+    else if(p.type===539){ d.hw=hex(p.payload); }           // HW-Revision
+  }
   if($('#s-detector').classList.contains('on')) screenDetector();
 });
 on('bond',o=>{ const d=state.dev; if(d&&o.address===d.address){ d.bond=o.state; if($('#s-detector').classList.contains('on'))screenDetector(); } });
@@ -204,6 +209,7 @@ function screenDetector(){
     b.appendChild(mk('Produkt', d.pn||'—'));
     b.appendChild(mk('MAC', d.address));
     b.appendChild(mk('Firmware', d.sw));
+    b.appendChild(mk('HW-Revision', d.hw));
     b.appendChild(mk('Fehlerstatus', d.live.error));
     b.appendChild(mk('Empfangene Telegramme', d.frames.length));
 

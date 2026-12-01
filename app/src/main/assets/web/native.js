@@ -93,6 +93,7 @@ on('notify',o=>{ const d=DEVREG[o.address]; if(!d)return;
   const p=parseTelegram(unhex(o.hex)); if(!p)return;
   if(p.type===TG.LoginReply){ d.loginResult=p.payload[0]; diag('LOGIN result='+d.loginResult);
     d.ledGreen();                 // Linse grün nach erfolgreichem Login
+    d.mtu(300);                   // große MTU anfordern (→ ~192) – erst danach antwortet der Melder auf Datenabfragen
     if(d._onLogin){const f=d._onLogin;d._onLogin=null;f();} }
 });
 
