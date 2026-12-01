@@ -146,6 +146,8 @@ class NativeDevice {
   setRelay(relay,output){ this.send(TG.SetRelay,[relay&0xFF, output&0xFF]); }
   ledGreen(){ this.send(TG.LEDPing,[2,1]); }   // LEDPing: ledColour=2 (Grün), ledCommand=1 (An)
   ledOff(){ this.send(TG.LEDPing,[2,0]); }      // Grün aus
+  // Ausblinken zum Identifizieren: LED mehrfach aus/an, danach wieder grün
+  blink(times){ times=times||6; let i=0; const t=setInterval(()=>{ this.send(TG.LEDPing,[2, i%2]); if(++i>=times){ clearInterval(t); setTimeout(()=>this.ledGreen(),350); } },350); }
   disconnect(){
     this.connected=false; delete DEVREG[this.address];
     if(this._luxTimer){clearInterval(this._luxTimer);this._luxTimer=null;}

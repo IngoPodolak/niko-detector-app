@@ -104,6 +104,11 @@ function screenStart(){
 
 /* =================== Scan =================== */
 function startScan(mode){
+  // evtl. noch verbundene Geräte freigeben, sonst advertisen sie nicht mehr → Suche findet nichts
+  try{ if(state.urc){state.urc.disconnect();state.urc=null;} }catch(e){}
+  try{ if(state.dev){state.dev.disconnect();state.dev=null;} }catch(e){}
+  try{ if(state.pending){state.pending.disconnect();state.pending=null;} }catch(e){}
+  state.selAddr=null; state.selState=null;
   state.mode=mode; state.scan={};
   const s=$('#s-scan'); s.innerHTML='';
   s.appendChild(topBar(mode==='urc'?'Sender suchen':'Melder suchen',{x:()=>{stopScan();nav('s-start');},sub:'Suche läuft … Gerät in der Nähe einschalten'}));
@@ -278,6 +283,7 @@ function screenDetector(){
     b.appendChild(luxCard);
     const rd1=el('button','btnline','DLC-Wert auslesen'); rd1.onclick=()=>{ d.readLux(1).then(v=>{ const e=$('#luxval'); if(e)e.textContent=(v!=null?v+' lx':'keine Antwort'); toast(v!=null?('Wert: '+v+' lx'):'keine Antwort'); }); };
     b.appendChild(rd1);
+    const blk=el('button','btnline','Ausblinken (identifizieren)'); blk.onclick=()=>{ d.blink(6); toast('Melder blinkt'); }; b.appendChild(blk);
     b.appendChild(el('div','hint','Hinweis: Das Niko-Protokoll liefert keine roh gemessene Umgebungshelligkeit – nur diesen DLC-Regelwert (Konstantlicht). Bei einem einfachen Bewegungsmelder ist er 0, solange keine Konstantlichtregelung aktiv ist.'));
 
     const n=d.channels||1;
@@ -469,10 +475,13 @@ window.nikoBack = function(){
   if($('#s-login').classList.contains('on'))return false;
   if($('#s-start').classList.contains('on'))return false;
   if($('#s-detector').classList.contains('on')){ if(state.dev)state.dev.disconnect(); backToScan(); return true; }
+  if($('#s-urcctl').classList.contains('on')){ nav('s-urcpick'); return true; }
+  if($('#s-urcpick').classList.contains('on')){ try{if(state.urc){state.urc.disconnect();state.urc=null;}}catch(e){} nav('s-start'); return true; }
   if($('#s-scan').classList.contains('on')){
     if(state.pending){ try{state.pending.disconnect();}catch(e){} state.pending=null; state.selAddr=null; state.selState=null; renderScan(); return true; }
     stopScan(); nav('s-start'); return true;
   }
+  if($('#s-cloud').classList.contains('on')||$('#s-firmware').classList.contains('on')||$('#s-update').classList.contains('on')||$('#s-demopick').classList.contains('on')){ nav('s-start'); return true; }
   nav('s-start'); return true;
 };
 
