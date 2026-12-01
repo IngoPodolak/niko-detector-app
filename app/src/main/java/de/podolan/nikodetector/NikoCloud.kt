@@ -36,6 +36,7 @@ class NikoCloud(
     @JavascriptInterface
     fun isConfigured(): Boolean = cfg().length() > 0
 
+    private fun emitEvent(type: String, obj: JSONObject) { emit(obj.put("type", type).toString()) }
     private fun cfg(): JSONObject = try { JSONObject(prefs.getString("config", "{}") ?: "{}") } catch (e: Exception) { JSONObject() }
     private fun token(): String? = prefs.getString("access_token", null)
 
