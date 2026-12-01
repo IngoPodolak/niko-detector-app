@@ -266,9 +266,24 @@ function screenDetector(){
     b.appendChild(el('div','sub2','Angeschlossene Taster ('+(d.isDali?'DALI':'BLE/verdrahtet')+')'));
     const tbox=el('div'); b.appendChild(tbox);
     const renderBtns=()=>{ tbox.innerHTML='';
-      if(d.buttons){ const p=d.buttons; const ver=p[0];
-        tbox.appendChild(row(IC.remote,'Konfig-Version', String(ver), '', null,false));
-        // 4 Taster – je nach Familie unterschiedlich lang; roh anzeigen
+      if(d.buttons){ const p=d.buttons; const hdr=p[0];
+        // Struktur (P48MR): [Header:1][4 Gruppen × (4 Taster × 6 Byte + 1 Trenn-Byte 0xff)]
+        // leerer Taster = 00 00 00 00 00 ff. Falls Länge abweicht → nur Rohdaten.
+        let idx=1, n=0; const groups=[]; let ok=(p.length-1)%25===0;
+        if(ok){ const ng=(p.length-1)/25;
+          for(let g=0;g<ng;g++){ const slots=[];
+            for(let e=0;e<4;e++){ const ent=p.slice(idx,idx+6); idx+=6;
+              const empty=ent.slice(0,5).every(x=>x===0);
+              slots.push({n:++n, empty, raw:ent}); }
+            idx+=1; // Trenn-Byte 0xff
+            groups.push(slots); }
+          groups.forEach((slots,gi)=>{
+            tbox.appendChild(el('div','grp','Gruppe '+(gi+1)));
+            slots.forEach(s=>{ tbox.appendChild(row(IC.remote,'Taster '+s.n,
+              s.empty?'leer':hex(s.raw), '', null,false)); });
+          });
+          tbox.appendChild(el('div','hint','Header-Byte: '+hdr+'. Alle leeren Slots = kein Taster angelernt. Sobald ein Melder belegte Taster hat, mappe ich die 6 Byte je Taster auf Funktion/Adresse und mache sie editierbar.'));
+        }
         tbox.appendChild(el('div','grp','Rohdaten (zum Kalibrieren)'));
         tbox.appendChild(el('div','log', hex(p)));
       } else tbox.appendChild(el('div','hint','Noch nicht gelesen.')); };
@@ -329,7 +344,7 @@ function screenDetector(){
     const pc=el('div','card col'); pc.innerHTML='<div class="nm">PIN</div><div class="meta" style="margin-top:4px">„Prüfen" ändert nichts am Melder. „Setzen/Löschen" sind Entwürfe – nur mit Testmelder nutzen; ein falscher PIN ist nur per Werksreset lösbar.</div>';
     const pi=document.createElement('input'); pi.type='number'; pi.inputMode='numeric'; pi.placeholder='PIN (z. B. 1234)'; pi.style.cssText='border:1.5px solid #e3e3e3;border-radius:10px;padding:10px;font-size:14px;width:100%;margin-top:8px';
     pc.appendChild(pi);
-    const pck=el('button','btnline','PIN prüfen'); pck.style.marginTop='8px'; pck.onclick=()=>{ d.checkPin(parseInt(pi.value||'0',10)); toast('PIN-Prüfung gesendet – Antwort im Log'); };
+    const pck=el('button','btnline','PIN prüfen'); pck.style.marginTop='8px'; pck.onclick=()=>{ toast('Prüfe …'); d.checkPin(parseInt(pi.value||'0',10)).then(r=>{ if(!r){toast('keine Antwort');return;} const code=r.payload[r.payload.length-1]; toast('PIN-Ergebnis: Code '+code+(code===0?' (OK)':'')); }); };
     pc.appendChild(pck);
     pc.appendChild(dangerBtn('PIN setzen (Entwurf)','Wirklich PIN setzen?',()=>{ d.setPin(parseInt(pi.value||'0',10)); toast('PIN setzen gesendet'); }));
     pc.appendChild(dangerBtn('PIN löschen (Entwurf)','PIN wirklich löschen?',()=>{ d.clearPin(); toast('PIN löschen gesendet'); }));
