@@ -123,6 +123,11 @@ function startScan(mode){
 function stopScan(){ if(NATIVE){ try{NikoNative.stopScan();}catch(e){} } }
 function typeInfo(pn){ const e=(typeof DETECTORS!=='undefined')?DETECTORS.find(x=>x.name===pn):null;
   if(!e)return null; const typ=(e.short||'')+(e.out&&e.out!=='oneChannel'?' · '+(e.out==='twoChannel'?'2-Kanal':e.out):''); return typ||e.short; }
+/* Produktnummer je MAC merken: nach dem ersten Verbinden sendet der Melder das
+   Hersteller-Werbepaket nicht mehr mit (bis stromlos) → sonst nur „Niko-Melder“. */
+let PNC={}; try{PNC=JSON.parse(localStorage.getItem('niko_pncache')||'{}');}catch(e){}
+function pnRemember(addr,pn,locked){ if(!addr||!pn)return; PNC[addr.toUpperCase()]={pn,locked:!!locked}; try{localStorage.setItem('niko_pncache',JSON.stringify(PNC));}catch(e){} }
+function pnLookup(addr){ return addr?PNC[addr.toUpperCase()]:null; }
 on('scan',o=>{
   if(!$('#s-scan').classList.contains('on'))return;
   if(state.mode==='urc'){
@@ -133,9 +138,13 @@ on('scan',o=>{
     const adv=parseAdv(o.raw);
     const niko = (adv&&adv.productNumber) || (o.address||'').toLowerCase().startsWith(NIKO_OUI) || (o.uuids||[]).includes(PROTO.svc);
     if(!niko)return; // nur Niko-Melder anzeigen
-    const label = adv&&adv.productNumber?typeInfo(adv.productNumber):null;
-    state.scan[o.address]={address:o.address, rssi:o.rssi, pn:(adv&&adv.productNumber)||null, locked:!!(adv&&adv.locked),
-      type: label||'Niko-Melder', name: label||((adv&&adv.productNumber)||'Niko-Melder')};
+    if(adv&&adv.productNumber) pnRemember(o.address, adv.productNumber, adv.locked);
+    const cached = pnLookup(o.address);
+    const pn = (adv&&adv.productNumber) || (cached&&cached.pn) || null;
+    const locked = (adv&&adv.productNumber)?!!adv.locked : (cached?cached.locked:false);
+    const label = pn?typeInfo(pn):null;
+    state.scan[o.address]={address:o.address, rssi:o.rssi, pn:pn, locked:locked,
+      type: label||'Niko-Melder', name: label||pn||'Niko-Melder'};
   }
   renderScan();
 });
