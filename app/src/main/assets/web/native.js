@@ -25,6 +25,7 @@ const TG = {Login:16,LoginReply:17,FactoryReset:261,FactoryResetReply:262,
   DaliHvacControl:1032,DaliCutOffControl:1031,
   DaliQueryControlGear:1033,DaliQueryControlGearReply:1067,
   DaliDeviceControl:1029,DaliDeviceControlReply:1063,
+  DaliGetDeviceDatabaseCount102:1039,DaliGetDeviceDatabaseCount102Reply:1055,
   DaliGetDeviceDatabaseCount103:1047,DaliGetDeviceDatabaseCount103Reply:1076,
   DaliGetDeviceDataType:1036,DaliGetDeviceDataTypeReply:1052,
   DaliCommissioningReply:1058,
@@ -180,9 +181,9 @@ class NativeDevice {
   // PIN SETZEN/LÖSCHEN – NUR mit Gerät zum Testen (Lockout-Risiko; Rettung = Werksreset). Entwurf.
   setPin(pin){ const p=(pin|0)&0xFFFF; return this.request(TG.SetPinCode,[1,p&0xFF,(p>>8)&0xFF],TG.SetPinCodeReply,2500); }
   clearPin(){ return this.request(TG.ClrPinCode,[1],TG.ClrPinCodeReply,2500); }
-  // Anzahl Geräte in der Melder-Datenbank (DaliGetDeviceDatabaseCount103 1047 → 1076).
-  // Reply {Result, Flag, Count, BMSCount, RotaryCount} – Count = payload[2].
-  daliDbCount(){ return this.request(TG.DaliGetDeviceDatabaseCount103,[],TG.DaliGetDeviceDatabaseCount103Reply,3000); }
+  // Anzahl BETRIEBSGERÄTE/Leuchten (DALI-102) in der Melder-Datenbank (1039 → 1055).
+  // Reply {Result, Flag, Count} – Count = payload[2]. (103 = Eingabegeräte/Taster!)
+  daliDbCount(){ return this.request(TG.DaliGetDeviceDatabaseCount102,[],TG.DaliGetDeviceDatabaseCount102Reply,3000); }
   // Gerätetyp je Kurzadresse (DaliGetDeviceDataType 1036 → 1052). Reply {Result, DeviceType0, DeviceType1}.
   daliDeviceType(addr){ return this.request(TG.DaliGetDeviceDataType,[addr&0xFF],TG.DaliGetDeviceDataTypeReply,2500); }
   // Vorhandensein je Kurzadresse (DaliQueryControlGear 1033 → 1067). {ShortAddress, Query}. Reply {Result, Data}.
