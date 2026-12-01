@@ -141,11 +141,49 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 .mrow{display:flex;justify-content:flex-end;gap:18px;margin-top:18px}
 .mbtn{background:none;border:none;font-size:14px;font-weight:650;color:var(--ink2);cursor:pointer;padding:6px 4px}
 .mbtn.ok{color:#b58a00}
+
+/* ===== DALI-Inbetriebnahme-Wizard (dunkel, 1:1 zum Original) ===== */
+.dz{position:fixed;inset:0;background:#111113;color:#fff;z-index:40;display:flex;flex-direction:column;overflow-y:auto}
+.dz .dz-hd{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 0;font-size:20px}
+.dz .dz-hd .ic{width:26px;opacity:.9;cursor:pointer}
+.dz .dz-pt{font-size:12px;opacity:.55;padding:10px 16px 0}
+.dz .dz-h1{font-size:22px;font-weight:700;padding:2px 16px 4px;line-height:1.15}
+.dz .dz-sub{font-size:12.5px;color:#8E8E95;padding:0 16px 12px;line-height:1.4}
+.dz .dz-body{padding:4px 16px 110px;flex:1}
+.dz-radio{display:flex;align-items:flex-start;gap:12px;padding:15px 14px;border:1px solid #2C2C31;border-radius:13px;margin-bottom:11px;background:#1C1C20;cursor:pointer}
+.dz-radio.sel{border-color:var(--y,#F2C200)}
+.dz-dot{width:21px;height:21px;border-radius:50%;border:2px solid #55555c;flex:0 0 21px;margin-top:1px}
+.dz-radio.sel .dz-dot{border-color:#F2C200;background:radial-gradient(#F2C200 42%,transparent 46%)}
+.dz-rt{font-size:14.5px;font-weight:600}
+.dz-rm{font-size:11.5px;color:#8E8E95;margin-top:3px;line-height:1.35}
+.dz-card{background:#1C1C20;border:1px solid #2C2C31;border-radius:13px;padding:13px 14px;margin-bottom:10px;display:flex;align-items:center;gap:12px}
+.dz-ci{width:28px;height:28px;border-radius:7px;background:#26262b;display:flex;align-items:center;justify-content:center;font-size:15px;flex:0 0 28px;opacity:.85}
+.dz-cg{flex:1;min-width:0}
+.dz-cn{font-size:14.5px;font-weight:600}
+.dz-cm{font-size:11.5px;color:#8E8E95;margin-top:2px}
+.dz-chev{opacity:.4;font-size:19px}
+.dz-pwr{width:32px;height:32px;border-radius:50%;border:1.5px solid #4a4a52;display:flex;align-items:center;justify-content:center;font-size:15px;color:#9a9aa2;flex:0 0 32px;cursor:pointer}
+.dz-pwr.on{border-color:#F2C200;color:#F2C200}
+.dz-box{width:21px;height:21px;border-radius:5px;border:2px solid #55555c;flex:0 0 21px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#111;cursor:pointer}
+.dz-box.on{background:#F2C200;border-color:#F2C200}
+.dz-grp{font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:#8E8E95;margin:16px 0 8px;display:flex;justify-content:space-between}
+.dz-grp .sel-all{color:#F2C200;cursor:pointer;text-transform:none;letter-spacing:0}
+.dz-note{font-size:11.5px;color:#8E8E95;margin-top:6px;line-height:1.4}
+.dz-fld{margin:0 0 13px}
+.dz-fl{font-size:12px;color:#8E8E95;margin-bottom:6px}
+.dz-selbox{background:#1C1C20;border:1px solid #2C2C31;border-radius:11px;padding:12px 13px;font-size:14px;display:flex;justify-content:space-between;align-items:center}
+.dz-chk{display:flex;align-items:center;gap:11px;font-size:14px;padding:10px 2px;cursor:pointer}
+.dz-oradio{width:19px;height:19px;border-radius:50%;border:2px solid #55555c;flex:0 0 19px}
+.dz-oradio.on{border-color:#F2C200;background:radial-gradient(#F2C200 42%,transparent 46%)}
+.dz-btn{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#F2C200;color:#1a1a00;font-weight:700;font-size:15px;padding:13px 54px;border-radius:26px;border:none;cursor:pointer;z-index:41}
+.dz-inp{background:#1C1C20;border:1.5px solid #2C2C31;border-radius:10px;padding:11px 12px;font-size:14px;color:#fff;width:100%;margin-top:8px}
+.dz-tag{font-size:10.5px;color:#7a9a5a;padding:0 16px 8px}
+.dz-log{background:#0a0a0c;border:1px solid #242428;border-radius:10px;padding:10px;font-family:monospace;font-size:10px;color:#8ad;word-break:break-all;line-height:1.5;margin-top:8px}
 </style>
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-01 18:18 UTC";</script>
+<script>window.__BUNDLE__="2026-12-01 18:28 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -953,6 +991,12 @@ function sendCfg(d){ if(!d.userCfg)return; d.send(TG.SetUserConfig, d.userCfg.sl
 function buildDali(b,d){
   b.appendChild(el('div','sub2','DALI-Zonen & Leuchten ('+(d.fam||'DALI')+')'));
 
+  // Inbetriebnahme-Wizard (Verhalten → Zonen → Geräte zuweisen mit Identify)
+  const wz=el('button','done','Inbetriebnahme · Zonen einrichten'); wz.onclick=()=>openDaliWizard(d);
+  b.appendChild(wz);
+  b.appendChild(el('div','hint','Geführter Ablauf wie im Original: Verhalten wählen, Zonenanzahl, Geräte je Zone zuweisen – beim Antippen leuchtet die jeweilige Leuchte zum Identifizieren.'));
+  b.appendChild(el('div','grp','Direkte Tests'));
+
   // Zonen-Belegung
   const zbox=el('div'); b.appendChild(zbox);
   const renderZones=()=>{ zbox.innerHTML='';
@@ -1139,6 +1183,96 @@ document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==
 window.addEventListener('pagehide',disconnectAll);
 
 window.addEventListener('DOMContentLoaded',()=>{ configureCloud(); initScreens(); screenStart(); if(!state.account) screenLogin(); });
+
+/* =================== DALI-Inbetriebnahme-Wizard =================== */
+function openDaliWizard(d){
+  if(!d.wz) d.wz={ step:'behaviour', behaviour:'zones', zoneCount:2, curZone:null,
+    assign:{1:[],2:[],3:[],4:[],muz:[]} };
+  const w=d.wz;
+  let ov=$('#dz'); if(ov) ov.remove();
+  ov=el('div','dz'); ov.id='dz'; document.body.appendChild(ov);
+  const zoneKeys=()=>{ const a=[]; for(let i=1;i<=w.zoneCount;i++)a.push(String(i)); a.push('muz'); return a; };
+  const zoneLabel=k=>k==='muz'?'Multi-Zone':'Zone '+k;
+  const close=()=>{ ov.remove(); if($('#s-detector').classList.contains('on'))screenDetector(); };
+
+  function head(title){ return `<div class="dz-hd"><span class="ic" id="dzback">‹</span><span class="ic" id="dzx">✕</span></div>`+
+    `<div class="dz-pt">${d.name||'P48MR'} · DALI-2, Master</div><div class="dz-h1">${title}</div>`; }
+
+  function render(){
+    ov.innerHTML='';
+    if(w.step==='behaviour'){
+      ov.innerHTML=head('Melder- &amp; Lichtverhalten')+
+        `<div class="dz-sub">Legen Sie das grundlegende Verhalten von Melder und Licht fest</div>`+
+        `<div class="dz-body">
+          <div class="dz-radio${w.behaviour==='zones'?' sel':''}" data-b="zones"><div class="dz-dot"></div><div><div class="dz-rt">Zonen</div><div class="dz-rm">Jede Zone hat ein eigenes Verhalten</div></div></div>
+          <div class="dz-radio${w.behaviour==='broadcast'?' sel':''}" data-b="broadcast"><div class="dz-dot"></div><div><div class="dz-rt">Broadcast</div><div class="dz-rm">Alle Geräte haben dasselbe Verhalten</div></div></div>
+        </div><button class="dz-btn" id="dznext">Weiter</button>`;
+      ov.querySelectorAll('[data-b]').forEach(e=>e.onclick=()=>{ w.behaviour=e.dataset.b; render(); });
+      ov.querySelector('#dznext').onclick=()=>{ w.step = w.behaviour==='zones'?'zones':'assign'; if(w.behaviour==='broadcast')w.zoneCount=1; render(); };
+    }
+    else if(w.step==='zones'){
+      let rows=''; [1,2,3,4].forEach(n=>{ rows+=`<div class="dz-radio${w.zoneCount===n?' sel':''}" data-z="${n}"><div class="dz-dot"></div><div class="dz-rt">${n} ${n===1?'Zone':'Zonen'}</div></div>`; });
+      ov.innerHTML=head('Anzahl der Zonen')+
+        `<div class="dz-sub">Wie viele Tageslichtzonen möchten Sie mit diesem Melder steuern?</div>`+
+        `<div class="dz-body">${rows}</div><button class="dz-btn" id="dznext">Weiter</button>`;
+      ov.querySelectorAll('[data-z]').forEach(e=>e.onclick=()=>{ w.zoneCount=+e.dataset.z; render(); });
+      ov.querySelector('#dznext').onclick=()=>{ w.step='assign'; render(); };
+    }
+    else if(w.step==='assign'){
+      let cards=''; zoneKeys().forEach(k=>{ const n=w.assign[k].length;
+        cards+=`<div class="dz-card" data-zone="${k}"><div class="dz-pwr${n?' on':''}" data-pwr="${k}">⏻</div><div class="dz-cg"><div class="dz-cn">${zoneLabel(k)}</div><div class="dz-cm">${n?n+' Gerät'+(n>1?'e':'')+' zugewiesen':'Keine Geräte'}</div></div><div class="dz-chev">›</div></div>`; });
+      cards+=`<div class="dz-card" data-cat="hvac"><div class="dz-ci">♨</div><div class="dz-cg"><div class="dz-cn">HVAC</div><div class="dz-cm">Nicht genutzt</div></div><div class="dz-chev">›</div></div>`;
+      cards+=`<div class="dz-card" data-cat="standby"><div class="dz-ci">⏱</div><div class="dz-cg"><div class="dz-cn">Standby-Minimierung</div><div class="dz-cm">Nicht genutzt</div></div><div class="dz-chev">›</div></div>`;
+      cards+=`<div class="dz-card" data-cat="230v"><div class="dz-ci">💡</div><div class="dz-cg"><div class="dz-cn">230-V-Beleuchtung</div><div class="dz-cm">Nicht genutzt</div></div><div class="dz-chev">›</div></div>`;
+      ov.innerHTML=head('Geräte zuweisen')+
+        `<div class="dz-sub">Wählen Sie eine Zone. Tippen Sie auf ⏻, um die zugewiesenen Geräte einzuschalten.</div>`+
+        `<div class="dz-body">${cards}</div><button class="dz-btn" id="dndone">Fertig</button>`;
+      ov.querySelectorAll('[data-zone]').forEach(e=>e.onclick=(ev)=>{ if(ev.target.dataset.pwr)return; w.curZone=e.dataset.zone; w.step='assignZone'; render(); });
+      ov.querySelectorAll('[data-pwr]').forEach(e=>e.onclick=(ev)=>{ ev.stopPropagation(); const k=e.dataset.pwr; const list=w.assign[k];
+        if(!list.length){ toast('Keine Geräte in dieser Zone'); return; } const zn=k==='muz'?6:+k; d.daliZone(zn,1,0); toast(zoneLabel(k)+' ein'); });
+      ov.querySelector('#dndone').onclick=close;
+    }
+    else if(w.step==='assignZone'){
+      const k=w.curZone; const zn=k==='muz'?6:+k; const list=w.assign[k];
+      let dev='';
+      if(d.gearList && d.gearList.length){
+        dev=`<div class="dz-grp"><span>Verfügbare Geräte</span><span class="sel-all" id="selall">Alle wählen</span></div>`;
+        d.gearList.forEach(g=>{ const on=list.indexOf(g.addr)>=0;
+          dev+=`<div class="dz-card"><div class="dz-pwr" data-id="${g.addr}">⏻</div><div class="dz-cg"><div class="dz-cn">A${g.addr} · ${g.type||'Gerät'}</div><div class="dz-cm">tippen → Leuchte leuchtet auf</div></div><div class="dz-box${on?' on':''}" data-sel="${g.addr}">${on?'✓':''}</div></div>`; });
+      } else {
+        dev=`<div class="dz-grp"><span>Gerät per Kurzadresse</span></div>`+
+          `<input class="dz-inp" id="adr" type="number" placeholder="Kurzadresse (0–63)">`+
+          `<div style="display:flex;gap:8px;margin-top:8px"><button class="dz-btn" style="position:static;transform:none;padding:11px 0;flex:1;font-size:13px" id="idf">Identifizieren</button>`+
+          `<button class="dz-btn" style="position:static;transform:none;padding:11px 0;flex:1;font-size:13px;background:#2a2a30;color:#fff" id="addz">Dieser Zone zuweisen</button></div>`;
+      }
+      let assigned=''; if(list.length){ assigned=`<div class="dz-grp">Zugewiesen</div>`;
+        list.forEach(a=>{ assigned+=`<div class="dz-card"><div class="dz-pwr" data-id="${a}">⏻</div><div class="dz-cg"><div class="dz-cn">A${a}</div></div><div class="dz-box on" data-rem="${a}">✕</div></div>`; }); }
+      ov.innerHTML=head('Geräte für '+zoneLabel(k)+' wählen')+
+        `<div class="dz-body"><div class="dz-card" style="border-color:#F2C200"><div class="dz-ci" style="background:#2a2708">▦</div><div class="dz-cg"><div class="dz-cn">${zoneLabel(k)}</div></div></div>`+
+        `<button class="dz-btn" style="position:static;transform:none;width:100%;margin:4px 0 2px;background:#1C1C20;color:#fff;border:1px solid #2C2C31;font-size:13px" id="scan">Geräte am Bus suchen / Liste lesen</button>`+
+        (d.gearRaw?`<div class="dz-log">${hex(d.gearRaw)}</div>`:'')+
+        dev+assigned+
+        `<div class="dz-note">Über ⏻ leuchtet genau diese Leuchte – so sehen Sie im Raum, welche Lampe welche Adresse ist. Format der automatischen Liste bestätige ich anhand des „Liste lesen“-Logs.</div></div>`+
+        `<button class="dz-btn" id="zdone">Fertig</button>`;
+      ov.querySelector('#scan').onclick=()=>{ toast('Suche Geräte …'); d.daliScan(1); setTimeout(()=>d.daliQuery().then(p=>{ if(p){ d.gearRaw=p.payload.slice(); } render(); }),900); };
+      const idEl=ov.querySelector('#idf'); if(idEl) idEl.onclick=()=>{ const s=parseInt(ov.querySelector('#adr').value); if(isNaN(s)){toast('Kurzadresse?');return;} d.daliDeviceTry(s,4); toast('Identify an A'+s); };
+      const addEl=ov.querySelector('#addz'); if(addEl) addEl.onclick=()=>{ const s=parseInt(ov.querySelector('#adr').value); if(isNaN(s)){toast('Kurzadresse?');return;} if(list.indexOf(s)<0)list.push(s); d.daliAssign(s,zn,k==='muz'); toast('A'+s+' → '+zoneLabel(k)); render(); };
+      ov.querySelectorAll('[data-id]').forEach(e=>e.onclick=()=>{ const s=+e.dataset.id; d.daliDeviceTry(s,4); toast('Identify an A'+s); });
+      ov.querySelectorAll('[data-sel]').forEach(e=>e.onclick=()=>{ const s=+e.dataset.sel; const i=list.indexOf(s); if(i<0){list.push(s);d.daliAssign(s,zn,k==='muz');}else list.splice(i,1); render(); });
+      ov.querySelectorAll('[data-rem]').forEach(e=>e.onclick=()=>{ const s=+e.dataset.rem; const i=list.indexOf(s); if(i>=0)list.splice(i,1); render(); });
+      const sa=ov.querySelector('#selall'); if(sa) sa.onclick=()=>{ d.gearList.forEach(g=>{ if(list.indexOf(g.addr)<0){list.push(g.addr);d.daliAssign(g.addr,zn,k==='muz');} }); render(); };
+      ov.querySelector('#zdone').onclick=()=>{ w.step='assign'; render(); };
+    }
+    // Zurück / Schließen
+    const bk=ov.querySelector('#dzback'); if(bk) bk.onclick=()=>{
+      if(w.step==='zones')w.step='behaviour';
+      else if(w.step==='assign')w.step=(w.behaviour==='zones'?'zones':'behaviour');
+      else if(w.step==='assignZone')w.step='assign';
+      else { close(); return; } render(); };
+    const xx=ov.querySelector('#dzx'); if(xx) xx.onclick=close;
+  }
+  render();
+}
 
 </script>
 </body></html>

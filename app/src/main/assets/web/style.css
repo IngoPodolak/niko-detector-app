@@ -135,3 +135,41 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 .mrow{display:flex;justify-content:flex-end;gap:18px;margin-top:18px}
 .mbtn{background:none;border:none;font-size:14px;font-weight:650;color:var(--ink2);cursor:pointer;padding:6px 4px}
 .mbtn.ok{color:#b58a00}
+
+/* ===== DALI-Inbetriebnahme-Wizard (dunkel, 1:1 zum Original) ===== */
+.dz{position:fixed;inset:0;background:#111113;color:#fff;z-index:40;display:flex;flex-direction:column;overflow-y:auto}
+.dz .dz-hd{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 0;font-size:20px}
+.dz .dz-hd .ic{width:26px;opacity:.9;cursor:pointer}
+.dz .dz-pt{font-size:12px;opacity:.55;padding:10px 16px 0}
+.dz .dz-h1{font-size:22px;font-weight:700;padding:2px 16px 4px;line-height:1.15}
+.dz .dz-sub{font-size:12.5px;color:#8E8E95;padding:0 16px 12px;line-height:1.4}
+.dz .dz-body{padding:4px 16px 110px;flex:1}
+.dz-radio{display:flex;align-items:flex-start;gap:12px;padding:15px 14px;border:1px solid #2C2C31;border-radius:13px;margin-bottom:11px;background:#1C1C20;cursor:pointer}
+.dz-radio.sel{border-color:var(--y,#F2C200)}
+.dz-dot{width:21px;height:21px;border-radius:50%;border:2px solid #55555c;flex:0 0 21px;margin-top:1px}
+.dz-radio.sel .dz-dot{border-color:#F2C200;background:radial-gradient(#F2C200 42%,transparent 46%)}
+.dz-rt{font-size:14.5px;font-weight:600}
+.dz-rm{font-size:11.5px;color:#8E8E95;margin-top:3px;line-height:1.35}
+.dz-card{background:#1C1C20;border:1px solid #2C2C31;border-radius:13px;padding:13px 14px;margin-bottom:10px;display:flex;align-items:center;gap:12px}
+.dz-ci{width:28px;height:28px;border-radius:7px;background:#26262b;display:flex;align-items:center;justify-content:center;font-size:15px;flex:0 0 28px;opacity:.85}
+.dz-cg{flex:1;min-width:0}
+.dz-cn{font-size:14.5px;font-weight:600}
+.dz-cm{font-size:11.5px;color:#8E8E95;margin-top:2px}
+.dz-chev{opacity:.4;font-size:19px}
+.dz-pwr{width:32px;height:32px;border-radius:50%;border:1.5px solid #4a4a52;display:flex;align-items:center;justify-content:center;font-size:15px;color:#9a9aa2;flex:0 0 32px;cursor:pointer}
+.dz-pwr.on{border-color:#F2C200;color:#F2C200}
+.dz-box{width:21px;height:21px;border-radius:5px;border:2px solid #55555c;flex:0 0 21px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#111;cursor:pointer}
+.dz-box.on{background:#F2C200;border-color:#F2C200}
+.dz-grp{font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:#8E8E95;margin:16px 0 8px;display:flex;justify-content:space-between}
+.dz-grp .sel-all{color:#F2C200;cursor:pointer;text-transform:none;letter-spacing:0}
+.dz-note{font-size:11.5px;color:#8E8E95;margin-top:6px;line-height:1.4}
+.dz-fld{margin:0 0 13px}
+.dz-fl{font-size:12px;color:#8E8E95;margin-bottom:6px}
+.dz-selbox{background:#1C1C20;border:1px solid #2C2C31;border-radius:11px;padding:12px 13px;font-size:14px;display:flex;justify-content:space-between;align-items:center}
+.dz-chk{display:flex;align-items:center;gap:11px;font-size:14px;padding:10px 2px;cursor:pointer}
+.dz-oradio{width:19px;height:19px;border-radius:50%;border:2px solid #55555c;flex:0 0 19px}
+.dz-oradio.on{border-color:#F2C200;background:radial-gradient(#F2C200 42%,transparent 46%)}
+.dz-btn{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#F2C200;color:#1a1a00;font-weight:700;font-size:15px;padding:13px 54px;border-radius:26px;border:none;cursor:pointer;z-index:41}
+.dz-inp{background:#1C1C20;border:1.5px solid #2C2C31;border-radius:10px;padding:11px 12px;font-size:14px;color:#fff;width:100%;margin-top:8px}
+.dz-tag{font-size:10.5px;color:#7a9a5a;padding:0 16px 8px}
+.dz-log{background:#0a0a0c;border:1px solid #242428;border-radius:10px;padding:10px;font-family:monospace;font-size:10px;color:#8ad;word-break:break-all;line-height:1.5;margin-top:8px}

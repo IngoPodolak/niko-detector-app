@@ -442,6 +442,12 @@ function sendCfg(d){ if(!d.userCfg)return; d.send(TG.SetUserConfig, d.userCfg.sl
 function buildDali(b,d){
   b.appendChild(el('div','sub2','DALI-Zonen & Leuchten ('+(d.fam||'DALI')+')'));
 
+  // Inbetriebnahme-Wizard (Verhalten → Zonen → Geräte zuweisen mit Identify)
+  const wz=el('button','done','Inbetriebnahme · Zonen einrichten'); wz.onclick=()=>openDaliWizard(d);
+  b.appendChild(wz);
+  b.appendChild(el('div','hint','Geführter Ablauf wie im Original: Verhalten wählen, Zonenanzahl, Geräte je Zone zuweisen – beim Antippen leuchtet die jeweilige Leuchte zum Identifizieren.'));
+  b.appendChild(el('div','grp','Direkte Tests'));
+
   // Zonen-Belegung
   const zbox=el('div'); b.appendChild(zbox);
   const renderZones=()=>{ zbox.innerHTML='';
@@ -628,3 +634,93 @@ document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==
 window.addEventListener('pagehide',disconnectAll);
 
 window.addEventListener('DOMContentLoaded',()=>{ configureCloud(); initScreens(); screenStart(); if(!state.account) screenLogin(); });
+
+/* =================== DALI-Inbetriebnahme-Wizard =================== */
+function openDaliWizard(d){
+  if(!d.wz) d.wz={ step:'behaviour', behaviour:'zones', zoneCount:2, curZone:null,
+    assign:{1:[],2:[],3:[],4:[],muz:[]} };
+  const w=d.wz;
+  let ov=$('#dz'); if(ov) ov.remove();
+  ov=el('div','dz'); ov.id='dz'; document.body.appendChild(ov);
+  const zoneKeys=()=>{ const a=[]; for(let i=1;i<=w.zoneCount;i++)a.push(String(i)); a.push('muz'); return a; };
+  const zoneLabel=k=>k==='muz'?'Multi-Zone':'Zone '+k;
+  const close=()=>{ ov.remove(); if($('#s-detector').classList.contains('on'))screenDetector(); };
+
+  function head(title){ return `<div class="dz-hd"><span class="ic" id="dzback">‹</span><span class="ic" id="dzx">✕</span></div>`+
+    `<div class="dz-pt">${d.name||'P48MR'} · DALI-2, Master</div><div class="dz-h1">${title}</div>`; }
+
+  function render(){
+    ov.innerHTML='';
+    if(w.step==='behaviour'){
+      ov.innerHTML=head('Melder- &amp; Lichtverhalten')+
+        `<div class="dz-sub">Legen Sie das grundlegende Verhalten von Melder und Licht fest</div>`+
+        `<div class="dz-body">
+          <div class="dz-radio${w.behaviour==='zones'?' sel':''}" data-b="zones"><div class="dz-dot"></div><div><div class="dz-rt">Zonen</div><div class="dz-rm">Jede Zone hat ein eigenes Verhalten</div></div></div>
+          <div class="dz-radio${w.behaviour==='broadcast'?' sel':''}" data-b="broadcast"><div class="dz-dot"></div><div><div class="dz-rt">Broadcast</div><div class="dz-rm">Alle Geräte haben dasselbe Verhalten</div></div></div>
+        </div><button class="dz-btn" id="dznext">Weiter</button>`;
+      ov.querySelectorAll('[data-b]').forEach(e=>e.onclick=()=>{ w.behaviour=e.dataset.b; render(); });
+      ov.querySelector('#dznext').onclick=()=>{ w.step = w.behaviour==='zones'?'zones':'assign'; if(w.behaviour==='broadcast')w.zoneCount=1; render(); };
+    }
+    else if(w.step==='zones'){
+      let rows=''; [1,2,3,4].forEach(n=>{ rows+=`<div class="dz-radio${w.zoneCount===n?' sel':''}" data-z="${n}"><div class="dz-dot"></div><div class="dz-rt">${n} ${n===1?'Zone':'Zonen'}</div></div>`; });
+      ov.innerHTML=head('Anzahl der Zonen')+
+        `<div class="dz-sub">Wie viele Tageslichtzonen möchten Sie mit diesem Melder steuern?</div>`+
+        `<div class="dz-body">${rows}</div><button class="dz-btn" id="dznext">Weiter</button>`;
+      ov.querySelectorAll('[data-z]').forEach(e=>e.onclick=()=>{ w.zoneCount=+e.dataset.z; render(); });
+      ov.querySelector('#dznext').onclick=()=>{ w.step='assign'; render(); };
+    }
+    else if(w.step==='assign'){
+      let cards=''; zoneKeys().forEach(k=>{ const n=w.assign[k].length;
+        cards+=`<div class="dz-card" data-zone="${k}"><div class="dz-pwr${n?' on':''}" data-pwr="${k}">⏻</div><div class="dz-cg"><div class="dz-cn">${zoneLabel(k)}</div><div class="dz-cm">${n?n+' Gerät'+(n>1?'e':'')+' zugewiesen':'Keine Geräte'}</div></div><div class="dz-chev">›</div></div>`; });
+      cards+=`<div class="dz-card" data-cat="hvac"><div class="dz-ci">♨</div><div class="dz-cg"><div class="dz-cn">HVAC</div><div class="dz-cm">Nicht genutzt</div></div><div class="dz-chev">›</div></div>`;
+      cards+=`<div class="dz-card" data-cat="standby"><div class="dz-ci">⏱</div><div class="dz-cg"><div class="dz-cn">Standby-Minimierung</div><div class="dz-cm">Nicht genutzt</div></div><div class="dz-chev">›</div></div>`;
+      cards+=`<div class="dz-card" data-cat="230v"><div class="dz-ci">💡</div><div class="dz-cg"><div class="dz-cn">230-V-Beleuchtung</div><div class="dz-cm">Nicht genutzt</div></div><div class="dz-chev">›</div></div>`;
+      ov.innerHTML=head('Geräte zuweisen')+
+        `<div class="dz-sub">Wählen Sie eine Zone. Tippen Sie auf ⏻, um die zugewiesenen Geräte einzuschalten.</div>`+
+        `<div class="dz-body">${cards}</div><button class="dz-btn" id="dndone">Fertig</button>`;
+      ov.querySelectorAll('[data-zone]').forEach(e=>e.onclick=(ev)=>{ if(ev.target.dataset.pwr)return; w.curZone=e.dataset.zone; w.step='assignZone'; render(); });
+      ov.querySelectorAll('[data-pwr]').forEach(e=>e.onclick=(ev)=>{ ev.stopPropagation(); const k=e.dataset.pwr; const list=w.assign[k];
+        if(!list.length){ toast('Keine Geräte in dieser Zone'); return; } const zn=k==='muz'?6:+k; d.daliZone(zn,1,0); toast(zoneLabel(k)+' ein'); });
+      ov.querySelector('#dndone').onclick=close;
+    }
+    else if(w.step==='assignZone'){
+      const k=w.curZone; const zn=k==='muz'?6:+k; const list=w.assign[k];
+      let dev='';
+      if(d.gearList && d.gearList.length){
+        dev=`<div class="dz-grp"><span>Verfügbare Geräte</span><span class="sel-all" id="selall">Alle wählen</span></div>`;
+        d.gearList.forEach(g=>{ const on=list.indexOf(g.addr)>=0;
+          dev+=`<div class="dz-card"><div class="dz-pwr" data-id="${g.addr}">⏻</div><div class="dz-cg"><div class="dz-cn">A${g.addr} · ${g.type||'Gerät'}</div><div class="dz-cm">tippen → Leuchte leuchtet auf</div></div><div class="dz-box${on?' on':''}" data-sel="${g.addr}">${on?'✓':''}</div></div>`; });
+      } else {
+        dev=`<div class="dz-grp"><span>Gerät per Kurzadresse</span></div>`+
+          `<input class="dz-inp" id="adr" type="number" placeholder="Kurzadresse (0–63)">`+
+          `<div style="display:flex;gap:8px;margin-top:8px"><button class="dz-btn" style="position:static;transform:none;padding:11px 0;flex:1;font-size:13px" id="idf">Identifizieren</button>`+
+          `<button class="dz-btn" style="position:static;transform:none;padding:11px 0;flex:1;font-size:13px;background:#2a2a30;color:#fff" id="addz">Dieser Zone zuweisen</button></div>`;
+      }
+      let assigned=''; if(list.length){ assigned=`<div class="dz-grp">Zugewiesen</div>`;
+        list.forEach(a=>{ assigned+=`<div class="dz-card"><div class="dz-pwr" data-id="${a}">⏻</div><div class="dz-cg"><div class="dz-cn">A${a}</div></div><div class="dz-box on" data-rem="${a}">✕</div></div>`; }); }
+      ov.innerHTML=head('Geräte für '+zoneLabel(k)+' wählen')+
+        `<div class="dz-body"><div class="dz-card" style="border-color:#F2C200"><div class="dz-ci" style="background:#2a2708">▦</div><div class="dz-cg"><div class="dz-cn">${zoneLabel(k)}</div></div></div>`+
+        `<button class="dz-btn" style="position:static;transform:none;width:100%;margin:4px 0 2px;background:#1C1C20;color:#fff;border:1px solid #2C2C31;font-size:13px" id="scan">Geräte am Bus suchen / Liste lesen</button>`+
+        (d.gearRaw?`<div class="dz-log">${hex(d.gearRaw)}</div>`:'')+
+        dev+assigned+
+        `<div class="dz-note">Über ⏻ leuchtet genau diese Leuchte – so sehen Sie im Raum, welche Lampe welche Adresse ist. Format der automatischen Liste bestätige ich anhand des „Liste lesen“-Logs.</div></div>`+
+        `<button class="dz-btn" id="zdone">Fertig</button>`;
+      ov.querySelector('#scan').onclick=()=>{ toast('Suche Geräte …'); d.daliScan(1); setTimeout(()=>d.daliQuery().then(p=>{ if(p){ d.gearRaw=p.payload.slice(); } render(); }),900); };
+      const idEl=ov.querySelector('#idf'); if(idEl) idEl.onclick=()=>{ const s=parseInt(ov.querySelector('#adr').value); if(isNaN(s)){toast('Kurzadresse?');return;} d.daliDeviceTry(s,4); toast('Identify an A'+s); };
+      const addEl=ov.querySelector('#addz'); if(addEl) addEl.onclick=()=>{ const s=parseInt(ov.querySelector('#adr').value); if(isNaN(s)){toast('Kurzadresse?');return;} if(list.indexOf(s)<0)list.push(s); d.daliAssign(s,zn,k==='muz'); toast('A'+s+' → '+zoneLabel(k)); render(); };
+      ov.querySelectorAll('[data-id]').forEach(e=>e.onclick=()=>{ const s=+e.dataset.id; d.daliDeviceTry(s,4); toast('Identify an A'+s); });
+      ov.querySelectorAll('[data-sel]').forEach(e=>e.onclick=()=>{ const s=+e.dataset.sel; const i=list.indexOf(s); if(i<0){list.push(s);d.daliAssign(s,zn,k==='muz');}else list.splice(i,1); render(); });
+      ov.querySelectorAll('[data-rem]').forEach(e=>e.onclick=()=>{ const s=+e.dataset.rem; const i=list.indexOf(s); if(i>=0)list.splice(i,1); render(); });
+      const sa=ov.querySelector('#selall'); if(sa) sa.onclick=()=>{ d.gearList.forEach(g=>{ if(list.indexOf(g.addr)<0){list.push(g.addr);d.daliAssign(g.addr,zn,k==='muz');} }); render(); };
+      ov.querySelector('#zdone').onclick=()=>{ w.step='assign'; render(); };
+    }
+    // Zurück / Schließen
+    const bk=ov.querySelector('#dzback'); if(bk) bk.onclick=()=>{
+      if(w.step==='zones')w.step='behaviour';
+      else if(w.step==='assign')w.step=(w.behaviour==='zones'?'zones':'behaviour');
+      else if(w.step==='assignZone')w.step='assign';
+      else { close(); return; } render(); };
+    const xx=ov.querySelector('#dzx'); if(xx) xx.onclick=close;
+  }
+  render();
+}
