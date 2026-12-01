@@ -38,15 +38,63 @@ function row(icon,name,meta,right,onclick,sel){
   return c;
 }
 
+/* =================== Konto (Cloud) =================== */
+function loadAccount(){ try{return JSON.parse(localStorage.getItem('niko_account')||'null');}catch(e){return null;} }
+function saveAccount(a){ try{localStorage.setItem('niko_account',JSON.stringify(a));}catch(e){} state.account=a; }
+function loggedIn(){ return state.account && state.account.mode==='account'; }
+
+/* Einfaches In-App-Modal (Abbrechen/Bestätigen) – kein Browser-Dialog */
+function modal(title,msg,okLabel,onOk,cancelLabel){
+  const ov=el('div','modalov'); const bx=el('div','modalbx');
+  bx.innerHTML=`<div class="mt">${title}</div><div class="mm">${msg}</div>`;
+  const row=el('div','mrow');
+  const cc=el('button','mbtn', cancelLabel||'Abbrechen'); cc.onclick=()=>ov.remove();
+  const ok=el('button','mbtn ok', okLabel||'Fortfahren'); ok.onclick=()=>{ ov.remove(); onOk&&onOk(); };
+  row.appendChild(cc); row.appendChild(ok); bx.appendChild(row); ov.appendChild(bx);
+  document.body.appendChild(ov);
+}
+
+/* =================== Login (wie Original) =================== */
+function screenLogin(){
+  const s=$('#s-login'); s.innerHTML='';
+  const b=el('div','body login');
+  b.appendChild(el('div','brand','<span class="nk">niko</span><span class="bar"></span><span class="prod">Niko Detector Tool</span>'));
+  b.appendChild(el('div','logintxt','Bitte melden Sie sich mit Ihrem Konto an.'));
+  const mkField=(lab,type,ph)=>{ const w=el('div','field'); w.innerHTML=`<label>${lab}</label>`;
+    const i=document.createElement('input'); i.type=type; i.placeholder=ph; i.autocapitalize='none'; i.autocomplete='off'; w.appendChild(i); return {w,i}; };
+  const u=mkField('Benutzername','text','Name@e-mail.com');
+  const p=mkField('Passwort','password','••••••');
+  b.appendChild(u.w); b.appendChild(p.w);
+  const fp=el('div','linklt','Passwort vergessen?'); fp.onclick=()=>toast('Passwort-Reset läuft über detectortoolportal.niko.eu'); b.appendChild(fp);
+  const go=el('button','done','Anmelden'); go.onclick=()=>doLogin(u.i.value.trim(),p.i.value);
+  b.appendChild(go);
+  b.appendChild(el('div','reglt','Noch kein Konto? Registrieren Sie sich auf der <b>detectortoolportal.niko.eu</b> Website.'));
+  const wo=el('div','linkc','Weiter ohne Anmeldung'); wo.onclick=()=>{
+    modal('Weiter ohne Anmeldung','Wenn Sie fortfahren, ohne sich anzumelden, können Sie keine Meldervorlagen erstellen und diese wiederverwenden.','Fortfahren',()=>{ saveAccount({mode:'none'}); screenStart(); nav('s-start'); });
+  };
+  b.appendChild(wo);
+  s.appendChild(b);
+}
+function doLogin(user,pass){
+  if(!user||!pass){ toast('Bitte Benutzername und Passwort eingeben'); return; }
+  if(window.NikoCloud && NikoCloud.login){ toast('Anmelden …'); NikoCloud.login(user,pass); return; }
+  // Cloud-Client noch nicht angebunden – ehrlich bleiben
+  modal('Cloud-Anmeldung','Die Konto-Anmeldung an das Niko-Portal ist noch nicht angebunden (API-Zugang nötig). Du kannst vorerst ohne Anmeldung fortfahren – alle Melder-Funktionen über Bluetooth stehen zur Verfügung.','Ohne Anmeldung fortfahren',()=>{ saveAccount({mode:'none'}); screenStart(); nav('s-start'); }, 'Zurück');
+}
+// Rückmeldung vom nativen Cloud-Client (später)
+on('cloudLogin',o=>{ if(o.ok){ saveAccount({mode:'account',user:o.user||''}); toast('Angemeldet'); screenStart(); nav('s-start'); } else { toast('Anmeldung fehlgeschlagen: '+(o.error||'')); } });
+
 /* =================== Start =================== */
 function screenStart(){
   const s=$('#s-start'); s.innerHTML='';
-  s.appendChild(topBar('Niko Detector+',{sub:'Wähle deine Verbindungsart'}));
+  s.appendChild(topBar('Niko Detector+',{sub: loggedIn()?('Angemeldet · '+(state.account.user||'Konto')):'Ohne Anmeldung · nur Bluetooth-Funktionen'}));
   const b=el('div','body');
   b.appendChild(row(IC.det,'Bluetooth®-Melder','P40 · M40 · P4x · koppeln &amp; konfigurieren','›',()=>startScan('det')));
   b.appendChild(row(IC.remote,'Universal RC Sender','SG360 über IR-Dongle','›',()=>startScan('urc')));
   b.appendChild(row(IC.flask,'Demo-Modus','Ohne Gerät ausprobieren','›',()=>{screenDemoPick();nav('s-demopick');}));
   b.appendChild(row(IC.gear,'Einstellungen &amp; Update','Version, App aktualisieren','›',()=>{screenUpdate();nav('s-update');}));
+  if(!loggedIn()) b.appendChild(row(IC.bulb,'Anmelden','Firmware-Download, Templates &amp; PIN-Cloud (Konto nötig)','›',()=>{screenLogin();nav('s-login');}));
+  else b.appendChild(row(IC.bulb,'Abmelden',state.account.user||'Konto','›',()=>{ modal('Abmelden','Vom Niko-Konto abmelden?','Abmelden',()=>{ saveAccount({mode:'none'}); screenStart(); }); }));
   if(!NATIVE){ const w=el('div','banner r'); w.style.marginTop='8px'; w.innerHTML='⚠︎ Native Bluetooth-Bridge nicht verfügbar (läuft diese Seite außerhalb der App?). Demo funktioniert trotzdem.'; b.appendChild(w); }
   s.appendChild(b);
 }
@@ -341,11 +389,14 @@ function screenFirmware(){
 
 /* =================== Boot =================== */
 function initScreens(){
-  const ids=['s-start','s-scan','s-connecting','s-confirm','s-detector','s-firmware','s-demopick','s-democfg','s-urcpick','s-urcctl','s-update'];
-  const app=$('#app'); ids.forEach(id=>{ const d=el('div','screen'+(id==='s-start'?' on':'')); d.id=id; app.appendChild(d); });
+  state.account=loadAccount();
+  const first = state.account ? 's-start' : 's-login';
+  const ids=['s-login','s-start','s-scan','s-connecting','s-confirm','s-detector','s-firmware','s-demopick','s-democfg','s-urcpick','s-urcctl','s-update'];
+  const app=$('#app'); ids.forEach(id=>{ const d=el('div','screen'+(id===first?' on':'')); d.id=id; app.appendChild(d); });
   $('#s-connecting').innerHTML='<div class="body" style="justify-content:center;align-items:center;gap:16px;padding-bottom:120px"><div class="spin"></div><div class="nm">Mit dem Melder verbinden …</div><div class="hint">Bitte kurz warten</div></div>';
 }
 window.nikoBack = function(){
+  if($('#s-login').classList.contains('on'))return false;
   if($('#s-start').classList.contains('on'))return false;
   if($('#s-detector').classList.contains('on')){ if(state.dev)state.dev.disconnect(); backToScan(); return true; }
   if($('#s-scan').classList.contains('on')){
@@ -355,4 +406,4 @@ window.nikoBack = function(){
   nav('s-start'); return true;
 };
 
-window.addEventListener('DOMContentLoaded',()=>{ initScreens(); screenStart(); });
+window.addEventListener('DOMContentLoaded',()=>{ initScreens(); screenStart(); if(!state.account) screenLogin(); });
