@@ -151,9 +151,11 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
             gatt.setCharacteristicNotification(ch, true)
             val cccd = ch.getDescriptor(CCCD)
             if (cccd == null) { opComplete(); return@enqueue }
-            val value = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0)
-                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
-            else BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            // Notify UND Indicate abonnieren, wenn beides unterstützt wird (cdd1: p48).
+            val notify = ch.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0
+            val indicate = ch.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
+            val bits = (if (notify) 0x01 else 0) or (if (indicate) 0x02 else 0)
+            val value = byteArrayOf((if (bits == 0) 0x01 else bits).toByte(), 0x00)
             val ok: Boolean = if (Build.VERSION.SDK_INT >= 33) {
                 gatt.writeDescriptor(cccd, value) == BluetoothGatt.GATT_SUCCESS
             } else {
@@ -192,23 +194,12 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
         }
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             retries[gatt.device.address] = 0 // reached a good state
-            val services = JSONArray()
-            for (svc in gatt.services) {
-                val chars = JSONArray()
-                for (c in svc.characteristics) {
-                    chars.put(JSONObject().apply {
-                        put("uuid", c.uuid.toString())
-                        put("props", c.properties)
-                    })
-                }
-                services.put(JSONObject().apply {
-                    put("uuid", svc.uuid.toString()); put("chars", chars)
-                })
-            }
-            event(JSONObject().apply {
-                put("type", "connected"); put("address", gatt.device.address)
-                put("bond", gatt.device.bondState); put("services", services)
-            })
+            // Große MTU aushandeln wie die Original-App (DefaultMTU=300). Das
+            // 'connected'-Event folgt erst nach onMtuChanged.
+            enqueue { if (!gatt.requestMtu(300)) { emitConnected(gatt); opComplete() } }
+        }
+        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+            emitConnected(gatt)
             opComplete()
         }
         @Deprecated("Deprecated in Java")
@@ -239,6 +230,26 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
             })
             opComplete()
         }
+    }
+
+    private fun emitConnected(gatt: BluetoothGatt) {
+        val services = JSONArray()
+        for (svc in gatt.services) {
+            val chars = JSONArray()
+            for (c in svc.characteristics) {
+                chars.put(JSONObject().apply {
+                    put("uuid", c.uuid.toString())
+                    put("props", c.properties)
+                })
+            }
+            services.put(JSONObject().apply {
+                put("uuid", svc.uuid.toString()); put("chars", chars)
+            })
+        }
+        event(JSONObject().apply {
+            put("type", "connected"); put("address", gatt.device.address)
+            put("bond", gatt.device.bondState); put("services", services)
+        })
     }
 
     private fun notify(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray?) {
