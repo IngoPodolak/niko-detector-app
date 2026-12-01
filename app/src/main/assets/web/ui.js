@@ -317,17 +317,25 @@ function screenFirmware(){
   const mk=(n,v)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${n}</div></div><div class="val">${v||'—'}</div>`; return c; };
   b.appendChild(mk('Melder', d?d.name:'—'));
   b.appendChild(mk('Aktuelle Firmware', d?d.sw:'—'));
-  b.appendChild(el('div','sub2','Offline-Update: Firmware vorab laden, dann ohne Internet in den/die Melder einspielen.'));
+  b.appendChild(mk('Zustand', d?(d.bootMode?'⚠︎ Bootloader-Modus':'Normalbetrieb'):'—'));
+  if(d&&d.bootMode) b.appendChild(el('div','banner r','Dieser Melder ist im Bootloader-Modus und funktioniert erst wieder nach einem erfolgreichen Firmware-Flash.'));
 
-  b.appendChild(el('div','grp','1 · Firmware-Pakete'));
-  b.appendChild(el('div','card col','<div class="nm">Vorab herunterladen</div><div class="meta" style="margin-top:4px">Firmware-Dateien werden einmal online geladen und im Gerät gespeichert, damit das Einspielen offline funktioniert.</div>'));
-  const dl=el('button','btnline','Firmware-Liste abrufen'); dl.onclick=()=>toast('Firmware-Quelle wird noch angebunden'); b.appendChild(dl);
+  b.appendChild(el('div','sub2','Offline-Update: Firmware-Datei einmal laden, dann ohne Internet einspielen.'));
 
-  b.appendChild(el('div','grp','2 · Einspielen'));
-  b.appendChild(el('div','card col','<div class="nm">Mehrere Melder nacheinander</div><div class="meta" style="margin-top:4px">Scan arbeitet die gefundenen Melder nacheinander ab, hakt per MAC ab und benennt optional um.</div>'));
+  b.appendChild(el('div','grp','1 · Firmware-Datei'));
+  const fi=document.createElement('input'); fi.type='file'; fi.accept='.bin,.fw,.hex,.nfw,application/octet-stream'; fi.style.display='none';
+  fi.onchange=()=>{ const f=fi.files&&fi.files[0]; if(!f)return; const r=new FileReader();
+    r.onload=()=>{ state.fwFile={name:f.name, bytes:new Uint8Array(r.result)}; toast('Firmware geladen: '+f.name); screenFirmware(); };
+    r.readAsArrayBuffer(f); };
+  b.appendChild(fi);
+  if(state.fwFile){ b.appendChild(mk('Geladene Datei', state.fwFile.name)); b.appendChild(mk('Größe', (state.fwFile.bytes.length/1024).toFixed(1)+' KB')); }
+  const pick=el('button','btnline', state.fwFile?'Andere Firmware-Datei wählen':'Firmware-Datei wählen …'); pick.onclick=()=>fi.click(); b.appendChild(pick);
+  b.appendChild(el('div','hint','Die offiziellen Firmware-Dateien liegen im Niko-Portal (detectortoolportal.niko.eu, Login nötig). Als Niko-Mitarbeiter kannst du die Datei hier direkt laden; die automatische Cloud-Anbindung kommt später.'));
 
-  b.appendChild(el('div','banner','Das eigentliche Flashen läuft über den Bootloader-Modus des Melders (JumpToBoot + Bootloader-Service). Dieser Teil wird als Nächstes scharf geschaltet – erst wenn der Ablauf abgesichert ist, damit kein Melder unbrauchbar wird.'));
-  const bl=el('button','btnline','Bootloader-Modus (noch gesperrt)'); bl.disabled=true; bl.style.opacity='.5'; b.appendChild(bl);
+  b.appendChild(el('div','grp','2 · Einspielen (Bootloader)'));
+  b.appendChild(el('div','card col','<div class="nm">Mehrere Melder nacheinander</div><div class="meta" style="margin-top:4px">Geplanter Batch-Ablauf: Scan arbeitet die gefundenen Melder nacheinander ab, hakt per MAC ab und benennt optional um.</div>'));
+  b.appendChild(el('div','banner','Das Flashen läuft über JumpToBoot + den Bootloader-Service (DFU). Ein abgebrochener Flash macht den Melder unbrauchbar, bis eine gültige Firmware eingespielt ist – deshalb schalte ich diesen Schritt erst nach sauberer Absicherung und einem Test an einem Opfer-Melder scharf.'));
+  const bl=el('button','btnline','Bootloader starten & flashen (gesperrt)'); bl.disabled=true; bl.style.opacity='.5'; b.appendChild(bl);
   s.appendChild(b);
 }
 

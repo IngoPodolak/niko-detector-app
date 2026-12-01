@@ -88,6 +88,8 @@ const DEVREG = {}; // address -> NativeDevice (globales Routing für connected/n
 
 on('connected',o=>{ const d=DEVREG[o.address]; if(!d)return;
   d.connected=true; d.bond=({10:'none',11:'bonding',12:'bonded'}[o.bond]||o.bond); d.gatt=o.services;
+  // Boot-Modus: wenn der normale Mess-Service (0003cdd0) fehlt, ist der Melder im Bootloader.
+  d.bootMode = !(o.services||[]).some(s=>(s.uuid||'').toLowerCase().startsWith('0003cdd0'));
   NikoNative.enableNotify(o.address, PROTO.notify);   // zuerst abonnieren
   d.send(TG.Login,[LOGIN_VALUE&0xFF,(LOGIN_VALUE>>8)&0xFF]); // dann Login (u2, little-endian)
 });
