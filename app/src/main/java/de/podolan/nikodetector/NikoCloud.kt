@@ -48,37 +48,70 @@ class NikoCloud(
         prefs.edit().remove("access_token").remove("refresh_token").apply()
     }
 
-    // ---- OAuth2 login (password grant by default; all fields come from config) ----
+    // ---- Login (Niko: JSON-POST + Basic-Auth; OAuth2-Form optional via config) ----
     @JavascriptInterface
     fun login(user: String, pass: String) {
         scope.launch {
             try {
                 val c = cfg()
-                val tokenUrl = c.optString("tokenUrl")
-                if (tokenUrl.isBlank()) { emitEvent("cloudLogin", JSONObject().put("ok", false).put("error", "nicht konfiguriert")); return@launch }
-                val form = LinkedHashMap<String, String>()
-                form["grant_type"] = c.optString("grantType", "password")
-                c.optString("clientId").takeIf { it.isNotBlank() }?.let { form["client_id"] = it }
-                c.optString("clientSecret").takeIf { it.isNotBlank() }?.let { form["client_secret"] = it }
-                c.optString("scope").takeIf { it.isNotBlank() }?.let { form["scope"] = it }
-                form[c.optString("userField", "username")] = user
-                form[c.optString("passField", "password")] = pass
-                // allow extra static form fields from config.extraForm {}
-                c.optJSONObject("extraForm")?.let { ex -> ex.keys().forEach { form[it] = ex.optString(it) } }
+                val base = c.optString("baseUrl").trimEnd('/')
+                val loginPath = c.optString("loginPath", "/api/Account/Login")
+                val loginUrl = if (c.optString("tokenUrl").isNotBlank()) c.optString("tokenUrl")
+                               else base + "/" + loginPath.trimStart('/')
+                if (loginUrl.isBlank()) { emitEvent("cloudLogin", JSONObject().put("ok", false).put("error", "nicht konfiguriert")); return@launch }
 
-                val resp = withContext(Dispatchers.IO) { postForm(tokenUrl, form, c) }
-                val obj = JSONObject(resp)
-                val at = obj.optString(c.optString("tokenField", "access_token"))
-                if (at.isBlank()) { emitEvent("cloudLogin", JSONObject().put("ok", false).put("error", "kein Token in Antwort")); return@launch }
+                val scheme = c.optString("authScheme", "Basic")
+                val resp: String
+                if (c.optBoolean("loginJson", true)) {
+                    // Niko: JSON {email, password}
+                    val payload = JSONObject()
+                        .put(c.optString("userField", "email"), user)
+                        .put(c.optString("passField", "password"), pass)
+                    resp = withContext(Dispatchers.IO) { postJson(loginUrl, payload.toString(), c) }
+                } else {
+                    // OAuth2 password grant
+                    val form = LinkedHashMap<String, String>()
+                    form["grant_type"] = c.optString("grantType", "password")
+                    c.optString("clientId").takeIf { it.isNotBlank() }?.let { form["client_id"] = it }
+                    c.optString("scope").takeIf { it.isNotBlank() }?.let { form["scope"] = it }
+                    form[c.optString("userField", "username")] = user
+                    form[c.optString("passField", "password")] = pass
+                    resp = withContext(Dispatchers.IO) { postForm(loginUrl, form, c) }
+                }
+
+                val obj = try { JSONObject(resp) } catch (e: Exception) { JSONObject() }
+                // Token: entweder aus der Antwort (jwt/access_token) oder für Basic direkt base64(user:pass)
+                var token = obj.optString(c.optString("tokenField", "jwt"))
+                if (token.isBlank() && scheme.equals("Basic", true)) {
+                    token = android.util.Base64.encodeToString("$user:$pass".toByteArray(), android.util.Base64.NO_WRAP)
+                }
+                if (token.isBlank()) { emitEvent("cloudLogin", JSONObject().put("ok", false).put("error", "kein Token in Antwort")); return@launch }
                 prefs.edit()
-                    .putString("access_token", at)
+                    .putString("access_token", token)
+                    .putString("auth_scheme", scheme)
                     .putString("refresh_token", obj.optString("refresh_token"))
                     .apply()
-                emitEvent("cloudLogin", JSONObject().put("ok", true).put("user", user))
+                val out = JSONObject().put("ok", true).put("user", user)
+                obj.optString("firstName").takeIf { it.isNotBlank() }?.let { out.put("firstName", it) }
+                obj.optString("lastName").takeIf { it.isNotBlank() }?.let { out.put("lastName", it) }
+                emitEvent("cloudLogin", out)
             } catch (e: Exception) {
                 emitEvent("cloudLogin", JSONObject().put("ok", false).put("error", e.message ?: "Fehler"))
             }
         }
+    }
+
+    private fun postJson(urlStr: String, json: String, c: JSONObject): String {
+        val conn = URL(urlStr).openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("User-Agent", c.optString("userAgent", "NikoDetector"))
+        c.optJSONObject("headers")?.let { h -> h.keys().forEach { conn.setRequestProperty(it, h.optString(it)) } }
+        conn.doOutput = true
+        conn.connectTimeout = 15000; conn.readTimeout = 20000
+        conn.outputStream.use { it.write(json.toByteArray()) }
+        return readBody(conn)
     }
 
     /**
@@ -124,7 +157,7 @@ class NikoCloud(
         conn.requestMethod = method.uppercase()
         conn.setRequestProperty("Accept", "application/json")
         conn.setRequestProperty("User-Agent", c.optString("userAgent", "NikoDetector"))
-        token()?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+        token()?.let { val scheme = prefs.getString("auth_scheme", "Bearer"); conn.setRequestProperty("Authorization", "$scheme $it") }
         c.optJSONObject("headers")?.let { h -> h.keys().forEach { conn.setRequestProperty(it, h.optString(it)) } }
         conn.instanceFollowRedirects = true
         conn.connectTimeout = 15000; conn.readTimeout = 60000

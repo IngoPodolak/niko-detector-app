@@ -145,7 +145,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-01 09:14 UTC";</script>
+<script>window.__BUNDLE__="2026-12-01 10:26 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -840,7 +840,18 @@ window.nikoBack = function(){
   nav('s-start'); return true;
 };
 
-window.addEventListener('DOMContentLoaded',()=>{ initScreens(); screenStart(); if(!state.account) screenLogin(); });
+// Niko-Portal-API aus dem Mitschnitt verdrahtet (Basic-Auth, JSON-Login)
+function configureCloud(){
+  if(!window.NikoCloud||!NikoCloud.configure)return;
+  try{ NikoCloud.configure(JSON.stringify({
+    baseUrl:'https://detectortoolportal.niko.eu',
+    loginPath:'/api/Account/Login',
+    loginJson:true, authScheme:'Basic', tokenField:'jwt',
+    userField:'email', passField:'password',
+    userAgent:'RestSharp/112.1.0.0'
+  })); }catch(e){}
+}
+window.addEventListener('DOMContentLoaded',()=>{ configureCloud(); initScreens(); screenStart(); if(!state.account) screenLogin(); });
 
 </script>
 </body></html>

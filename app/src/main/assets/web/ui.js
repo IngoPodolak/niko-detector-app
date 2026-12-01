@@ -406,4 +406,15 @@ window.nikoBack = function(){
   nav('s-start'); return true;
 };
 
-window.addEventListener('DOMContentLoaded',()=>{ initScreens(); screenStart(); if(!state.account) screenLogin(); });
+// Niko-Portal-API aus dem Mitschnitt verdrahtet (Basic-Auth, JSON-Login)
+function configureCloud(){
+  if(!window.NikoCloud||!NikoCloud.configure)return;
+  try{ NikoCloud.configure(JSON.stringify({
+    baseUrl:'https://detectortoolportal.niko.eu',
+    loginPath:'/api/Account/Login',
+    loginJson:true, authScheme:'Basic', tokenField:'jwt',
+    userField:'email', passField:'password',
+    userAgent:'RestSharp/112.1.0.0'
+  })); }catch(e){}
+}
+window.addEventListener('DOMContentLoaded',()=>{ configureCloud(); initScreens(); screenStart(); if(!state.account) screenLogin(); });
