@@ -9,9 +9,12 @@ const PROTO = {
   urcSvc:'0000ad00-0200-11e4-984a-0002a5d5c51b',
   urcRc3:'0000ad06-0200-11e4-984a-0002a5d5c51b',
 };
-const TG = {GetSensorProfile:265,GetUserConfig:267,SetUserConfig:269,GetSensorSwVersion:297,
-  GetActorSwVersion:299,GetSensorErrorState:315,GetHWRevision:538,ActorBootStateRequest:23,
-  FactoryReset:261,LEDCommand:518,RestartDetector:1555,CheckPinCode:305};
+const TG = {Login:16,LoginReply:17,GetSensorProfile:265,GetSensorProfileReply:266,
+  GetUserConfig:267,GetUserConfigReply:268,SetUserConfig:269,SetUserConfigReply:270,
+  LEDPing:277,LEDPingReply:278,GetSensorSwVersion:297,GetSensorSwVersionReply:298,
+  GetActorSwVersion:299,GetSensorErrorState:315,GetSensorErrorStateReply:316,
+  GetHWRevision:538,ActorBootStateRequest:23,CheckPinCode:305};
+const LOGIN_VALUE=285; // LoginModel.loginValue (ushort) – fest in der Original-App
 const TG_NAME = Object.fromEntries(Object.entries(TG).map(([k,v])=>[v,k]));
 
 function crc16(bytes){ // init 0x8005, CCITT, MSB-first (BlePacketExtensions.ComputeCrc)
@@ -74,29 +77,43 @@ function logEvent(o){
 }
 window.nikoEvent = function(o){ try{logEvent(o);}catch(e){} (bus[o.type]||[]).forEach(fn=>{try{fn(o);}catch(e){console.error(e);}}); };
 
-/* ---- NativeBleDevice: ein Melder ---- */
+/* ---- NativeBleDevice: ein Melder ----
+ * Ablauf wie in der Original-App: verbinden → Notify (cdd1) abonnieren →
+ * Login (Typ 16, loginValue=285) senden. Erst NACH der LoginReply (Typ 17)
+ * verarbeitet der Melder Befehle – dann LEDPing (Typ 277) = Linse grün. */
+const DEVREG = {}; // address -> NativeDevice (globales Routing für connected/notify)
+
+on('connected',o=>{ const d=DEVREG[o.address]; if(!d)return;
+  d.connected=true; d.bond=({10:'none',11:'bonding',12:'bonded'}[o.bond]||o.bond); d.gatt=o.services;
+  NikoNative.enableNotify(o.address, PROTO.notify);   // zuerst abonnieren
+  d.send(TG.Login,[LOGIN_VALUE&0xFF,(LOGIN_VALUE>>8)&0xFF]); // dann Login (u2, little-endian)
+});
+on('notify',o=>{ const d=DEVREG[o.address]; if(!d)return;
+  const p=parseTelegram(unhex(o.hex)); if(!p)return;
+  if(p.type===TG.LoginReply){ d.loginResult=p.payload[0]; diag('LOGIN result='+d.loginResult);
+    d.ledGreen();                 // Linse grün nach erfolgreichem Login
+    if(d._onLogin){const f=d._onLogin;d._onLogin=null;f();} }
+});
+
 class NativeDevice {
   constructor(address,name){ this.address=address; this.name=name||address; this.cfg={}; this.live={};
-    this.frames=[]; this.sw=null; this.bond='?'; this.gatt=[]; this.connected=false; this._awaiting={}; }
+    this.frames=[]; this.sw=null; this.bond='?'; this.gatt=[]; this.connected=false; this.loginResult=null; this._onLogin=null; }
   connect(){
+    DEVREG[this.address]=this;
     return new Promise((res,rej)=>{
-      const to=setTimeout(()=>rej(new Error('Zeitüberschreitung')),20000);
-      const onConn=o=>{ if(o.address!==this.address)return;
-        this.connected=true; this.bond=({10:'none',11:'bonding',12:'bonded'}[o.bond]||o.bond);
-        this.gatt=o.services; clearTimeout(to);
-        // Benachrichtigungen aktivieren, dann Linse grün schalten (Queue serialisiert das).
-        NikoNative.enableNotify(this.address, PROTO.notify);
-        this.ledGreen();
-        res(this);
-      };
-      on('connected',onConn);
+      let done=false;
+      const finish=()=>{ if(done)return; done=true; clearTimeout(to); clearTimeout(fb); res(this); };
+      const to=setTimeout(()=>{ if(!done){done=true;clearTimeout(fb);rej(new Error('Zeitüberschreitung'));} },20000);
+      // Falls keine LoginReply kommt: nach 3 s trotzdem weitermachen (und LED versuchen)
+      const fb=setTimeout(()=>{ if(!done){ diag('LOGIN-Reply fehlt – fahre fort'); this.ledGreen(); finish(); } },3000);
+      this._onLogin=finish;
       NikoNative.connect(this.address); // kein Bonding – wie die Original-App
     });
   }
   send(type,payload=[]){ const h=hex(buildTelegram(type,payload)); diag('▶ SEND '+(TG_NAME[type]||type)+'  '+h); NikoNative.write(this.address, PROTO.write, h); }
-  ledGreen(){ this.send(TG.LEDCommand,[2,1]); }   // ledColour=2 (Grün), ledCommand=1 (An)
-  ledOff(){ this.send(TG.LEDCommand,[2,0]); }
-  disconnect(){ try{this.ledOff();}catch(e){} try{NikoNative.disconnect(this.address);}catch(e){} this.connected=false; }
+  ledGreen(){ this.send(TG.LEDPing,[2,1]); }   // LEDPing: ledColour=2 (Grün), ledCommand=1 (An)
+  ledOff(){ this.send(TG.LEDPing,[2,0]); }      // Grün aus
+  disconnect(){ try{this.ledOff();}catch(e){} delete DEVREG[this.address]; try{NikoNative.disconnect(this.address);}catch(e){} this.connected=false; }
 }
 
 /* ---- URC-Gerät ---- */
