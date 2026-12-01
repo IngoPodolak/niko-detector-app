@@ -77,8 +77,8 @@ function screenLogin(){
 }
 function doLogin(user,pass){
   if(!user||!pass){ toast('Bitte Benutzername und Passwort eingeben'); return; }
-  if(window.NikoCloud && NikoCloud.login){ toast('Anmelden …'); NikoCloud.login(user,pass); return; }
-  // Cloud-Client noch nicht angebunden – ehrlich bleiben
+  if(window.NikoCloud && NikoCloud.isConfigured && NikoCloud.isConfigured()){ toast('Anmelden …'); NikoCloud.login(user,pass); return; }
+  // Cloud-Client vorhanden, aber Endpunkte noch nicht aus dem Mitschnitt eingetragen
   modal('Cloud-Anmeldung','Die Konto-Anmeldung an das Niko-Portal ist noch nicht angebunden (API-Zugang nötig). Du kannst vorerst ohne Anmeldung fortfahren – alle Melder-Funktionen über Bluetooth stehen zur Verfügung.','Ohne Anmeldung fortfahren',()=>{ saveAccount({mode:'none'}); screenStart(); nav('s-start'); }, 'Zurück');
 }
 // Rückmeldung vom nativen Cloud-Client (später)
