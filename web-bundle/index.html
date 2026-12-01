@@ -183,7 +183,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-01 19:19 UTC";</script>
+<script>window.__BUNDLE__="2026-12-01 19:26 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -387,6 +387,9 @@ class NativeDevice {
   readButtons(){ const t = this.isDali ? [TG.GetDaliPushButtonList,TG.GetDaliPushButtonListReply]
       : [TG.GetBLEPushButtonList,TG.GetBLEPushButtonListReply];
     return this.request(t[0],[],t[1],2500); }
+  readWired(){ return this.request(TG.GetWiredPushButtonList,[],TG.GetWiredPushButtonListReply,2500); }
+  readBleBtn(){ return this.request(TG.GetBLEPushButtonList,[],TG.GetBLEPushButtonListReply,2500); }
+  readDaliBtn(){ return this.request(TG.GetDaliPushButtonList,[],TG.GetDaliPushButtonListReply,2500); }
   ledGreen(){ this.send(TG.LEDPing,[2,1]); }   // LEDPing: ledColour=2 (Grün), ledCommand=1 (An)
   ledOff(){ this.send(TG.LEDPing,[2,0]); }      // Grün aus
   // Ausblinken zum Identifizieren: LED mehrfach aus/an, danach wieder grün
@@ -830,35 +833,32 @@ function screenDetector(){
       b.appendChild(el('div','grp','Kanal '+state.chan));
       buildFine(b,d,state.chan);
     }
-  } else if(state.tab===1){     // Taster
-    b.appendChild(el('div','sub2','Angeschlossene Taster ('+(d.isDali?'DALI':'BLE/verdrahtet')+')'));
-    const tbox=el('div'); b.appendChild(tbox);
-    const renderBtns=()=>{ tbox.innerHTML='';
-      if(d.buttons){ const p=d.buttons; const hdr=p[0];
-        // Struktur (P48MR): [Header:1][4 Gruppen × (4 Taster × 6 Byte + 1 Trenn-Byte 0xff)]
-        // leerer Taster = 00 00 00 00 00 ff. Falls Länge abweicht → nur Rohdaten.
-        let idx=1, n=0; const groups=[]; let ok=(p.length-1)%25===0;
-        if(ok){ const ng=(p.length-1)/25;
-          for(let g=0;g<ng;g++){ const slots=[];
-            for(let e=0;e<4;e++){ const ent=p.slice(idx,idx+6); idx+=6;
-              const empty=ent.slice(0,5).every(x=>x===0);
-              slots.push({n:++n, empty, raw:ent}); }
-            idx+=1; // Trenn-Byte 0xff
-            groups.push(slots); }
-          groups.forEach((slots,gi)=>{
-            tbox.appendChild(el('div','grp','Gruppe '+(gi+1)));
-            slots.forEach(s=>{ tbox.appendChild(row(IC.remote,'Taster '+s.n,
-              s.empty?'leer':hex(s.raw), '', null,false)); });
-          });
-          tbox.appendChild(el('div','hint','Header-Byte: '+hdr+'. Alle leeren Slots = kein Taster angelernt. Sobald ein Melder belegte Taster hat, mappe ich die 6 Byte je Taster auf Funktion/Adresse und mache sie editierbar.'));
-        }
-        tbox.appendChild(el('div','grp','Rohdaten (zum Kalibrieren)'));
-        tbox.appendChild(el('div','log', hex(p)));
-      } else tbox.appendChild(el('div','hint','Noch nicht gelesen.')); };
-    renderBtns();
-    const rb=el('button','done','Taster-Liste lesen'); rb.onclick=()=>{ toast('Lese …'); d.readButtons().then(p=>{ if(p){d.buttons=p.payload.slice();} renderBtns(); if(!p)toast('keine Antwort'); }); };
-    b.appendChild(rb);
-    b.appendChild(el('div','hint','Taster-Liste wird ausgelesen und roh angezeigt. Das editierbare Tasterformat (je 4 Taster mit Funktion) baue ich aus, sobald wir die Rohdaten eines belegten Melders gesehen haben.'));
+  } else if(state.tab===1){     // Taster (Kategorien wie Original, Screen 8)
+    b.appendChild(el('div','sub2','Einstellungen für die Taster festlegen'));
+    // DaliComfortDali2PushButtonFunctionEnum (aus DLL)
+    const PBF=['Ein/Aus & Dimmen','Ein & Dimmen','Wärmer dimmen','Kühler dimmen','Tunable-White-Preset','Lichtszene','Tageslichtregelung','Fester Lichtpegel'];
+    // Liste in 4×4 Taster (je 6 Byte, Gruppen durch 0xff getrennt) zerlegen
+    const parseList=p=>{ if(!p||!p.length)return null; const out=[]; let idx=1,n=0;
+      if((p.length-1)%25!==0) return {raw:p, slots:null};
+      const ng=(p.length-1)/25;
+      for(let g=0;g<ng;g++){ for(let e=0;e<4;e++){ const ent=p.slice(idx,idx+6); idx+=6;
+        const empty=ent.slice(0,5).every(x=>x===0); out.push({n:++n,empty,raw:ent}); } idx+=1; }
+      return {raw:p, slots:out}; };
+    const cat=(key,icon,name,readFn,hint)=>{
+      const box=el('div'); const render=()=>{ box.innerHTML='';
+        const data=d.btn&&d.btn[key];
+        let meta=data?((data.slots?data.slots.filter(s=>!s.empty).length:0)+' belegt / '+(data.slots?data.slots.length:'?')+' Slots'):'noch nicht gelesen';
+        box.appendChild(row(icon,name,meta,'↻',()=>{ toast('Lese …'); readFn().then(r=>{ if(r){ if(!d.btn)d.btn={}; d.btn[key]=parseList(r.payload); } render(); if(!r)toast('keine Antwort'); }); }));
+        if(data&&data.slots){ data.slots.forEach(s=>{ if(s.empty)return;
+          const fn=PBF[s.raw[0]]||('Fn '+s.raw[0]);
+          box.appendChild(row(IC.remote,'Taster '+s.n,'Funktion: '+fn+' · '+hex(s.raw),'',null,false)); });
+          if(!data.slots.some(s=>!s.empty)) box.appendChild(el('div','hint','Alle Slots leer – kein Taster angelernt.'));
+          box.appendChild(el('div','log',hex(data.raw))); }
+      }; render(); return box; };
+    b.appendChild(cat('wired',IC.gear,'230-V-Eingänge (T1–T4)',()=>d.readWired(),''));
+    b.appendChild(cat('ble',IC.remote,'Bluetooth®-Eingänge',()=>d.readBleBtn(),''));
+    b.appendChild(cat('dali',IC.remote,'DALI-2-Taster',()=>d.readDaliBtn(),''));
+    b.appendChild(el('div','hint','Funktion wird aus Byte 0 abgeleitet (Enum aus der Original-DLL). Zum editierbaren Taster: in der Original-App eine Taste konfigurieren, hier „DALI-2-Taster" lesen und mir das Log schicken – dann mappe ich die restlichen 5 Byte (Ziel/Zone/Szene) und mache es editierbar.'));
   } else if(state.tab===2){     // Feinabstimmung ODER DALI
     if(d.isDali){ buildDali(b,d); }
     else { b.appendChild(el('div','sub2','Feinabstimmung des Melders')); buildFine(b,d,1); }

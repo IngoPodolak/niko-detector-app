@@ -200,6 +200,9 @@ class NativeDevice {
   readButtons(){ const t = this.isDali ? [TG.GetDaliPushButtonList,TG.GetDaliPushButtonListReply]
       : [TG.GetBLEPushButtonList,TG.GetBLEPushButtonListReply];
     return this.request(t[0],[],t[1],2500); }
+  readWired(){ return this.request(TG.GetWiredPushButtonList,[],TG.GetWiredPushButtonListReply,2500); }
+  readBleBtn(){ return this.request(TG.GetBLEPushButtonList,[],TG.GetBLEPushButtonListReply,2500); }
+  readDaliBtn(){ return this.request(TG.GetDaliPushButtonList,[],TG.GetDaliPushButtonListReply,2500); }
   ledGreen(){ this.send(TG.LEDPing,[2,1]); }   // LEDPing: ledColour=2 (Grün), ledCommand=1 (An)
   ledOff(){ this.send(TG.LEDPing,[2,0]); }      // Grün aus
   // Ausblinken zum Identifizieren: LED mehrfach aus/an, danach wieder grün
