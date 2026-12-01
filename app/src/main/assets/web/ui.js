@@ -202,6 +202,7 @@ on('notify',o=>{ const d=state.dev; if(!d||o.address!==d.address)return;
     else if(p.type===316){ d.live.error = p.payload.every(x=>x===0)?'Kein Fehler':hex(p.payload); }
     else if(p.type===268){ d.userCfg=p.payload.slice(); }   // UserConfig (Rohdaten)
     else if(p.type===266){ d.profile=p.payload.slice(); }   // SensorProfile (Rohdaten)
+    else if(p.type===329){ d.lux=(p.payload[1]|(p.payload[2]<<8))>>>0; } // gemessene Helligkeit
     else if(p.type===539){ d.hw=hex(p.payload); }           // HW-Revision
   }
   if($('#s-detector').classList.contains('on')) screenDetector();
@@ -267,6 +268,26 @@ function screenDetector(){
     const rd=el('button','done','Alle Werte auslesen'); rd.onclick=()=>{ toast('Lese aus …');
       d.readAll().then(()=>{ if($('#s-detector').classList.contains('on'))screenDetector(); }); };
     b.appendChild(rd);
+
+    // ---- Messwerte & manuelles Schalten (Test) ----
+    b.appendChild(el('div','grp','Messwerte & Schalten (Test)'));
+    const luxCard=el('div','card flat'); luxCard.innerHTML=`<div class="gr"><div class="nm">Gemessene Helligkeit</div></div><div class="val" id="luxval">${d.lux!=null?d.lux+' lx':'—'}</div>`;
+    b.appendChild(luxCard);
+    const luxRow=el('div','rowwrap'); luxRow.style.gap='8px';
+    const rd1=el('button','pilly','Auslesen'); rd1.onclick=()=>{ d.readLux(1).then(v=>{ const e=$('#luxval'); if(e)e.textContent=(v!=null?v+' lx':'keine Antwort'); if(v!=null)toast('Helligkeit: '+v+' lx'); }); };
+    const live=el('button','btnline', d._luxLive?'Live: AN':'Live: AUS'); live.style.flex='1';
+    live.onclick=()=>{ if(d._luxTimer){clearInterval(d._luxTimer);d._luxTimer=null;d._luxLive=false;} else { d._luxLive=true; d._luxTimer=setInterval(()=>{ if(!d.connected||!$('#luxval')){clearInterval(d._luxTimer);d._luxTimer=null;return;} d.readLux(1).then(v=>{const e=$('#luxval'); if(e&&v!=null)e.textContent=v+' lx';}); },2000); } screenDetector(); };
+    luxRow.appendChild(rd1); luxRow.appendChild(live); b.appendChild(luxRow);
+
+    const n=d.channels||1;
+    for(let i=1;i<=n;i++){
+      const sw=el('div','card'); sw.innerHTML=`<div class="gr"><div class="nm">Kanal ${i} manuell</div><div class="meta">Relais direkt schalten (Testüberbrückung)</div></div>`;
+      const on=el('button','pilly','Ein'); on.onclick=(j=>()=>{d.setRelay(j,1);toast('Kanal '+j+' ein');})(i);
+      const off=el('button','pilly','Aus'); off.style.marginLeft='6px'; off.style.background='#eee'; off.onclick=(j=>()=>{d.setRelay(j,0);toast('Kanal '+j+' aus');})(i);
+      const wrap=el('div','rowwrap'); wrap.style.gap='0'; wrap.appendChild(on); wrap.appendChild(off); sw.appendChild(wrap);
+      b.appendChild(sw);
+    }
+    b.appendChild(el('div','hint','Helligkeit = am Melder gemessener Tageslichtwert. „Ein/Aus" überbrückt das Relais manuell zum Testen; der Melder kehrt danach in seinen Automatikbetrieb zurück. Werte/Kanäle kalibriere ich bei Bedarf nach.'));
 
     b.appendChild(el('div','grp','Aktionen'));
     b.appendChild(dangerBtn('Melder neu starten','Neustart bestätigen',()=>{ d.send(TG.RestartDetector); toast('Neustart gesendet'); }));
@@ -417,4 +438,12 @@ function configureCloud(){
     userAgent:'RestSharp/112.1.0.0'
   })); }catch(e){}
 }
+// Beim Verlassen/Schließen der App Verbindung trennen → Melder-LED geht aus (wie im Original)
+function disconnectAll(){
+  try{ if(state.dev){state.dev.disconnect();} }catch(e){}
+  try{ if(state.pending && state.pending!==state.dev){state.pending.disconnect();} }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') disconnectAll(); });
+window.addEventListener('pagehide',disconnectAll);
+
 window.addEventListener('DOMContentLoaded',()=>{ configureCloud(); initScreens(); screenStart(); if(!state.account) screenLogin(); });

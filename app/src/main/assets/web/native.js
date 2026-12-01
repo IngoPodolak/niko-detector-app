@@ -10,10 +10,12 @@ const PROTO = {
   urcRc3:'0000ad06-0200-11e4-984a-0002a5d5c51b',
 };
 const TG = {Login:16,LoginReply:17,FactoryReset:261,FactoryResetReply:262,
+  SetRelay:263,SetRelayReply:264,
   GetSensorProfile:265,GetSensorProfileReply:266,
   GetUserConfig:267,GetUserConfigReply:268,SetUserConfig:269,SetUserConfigReply:270,
   LEDPing:277,LEDPingReply:278,GetSensorSwVersion:297,GetSensorSwVersionReply:298,
   GetActorSwVersion:299,GetSensorErrorState:315,GetSensorErrorStateReply:316,
+  GetDLCDaylightAtDesk:328,GetDLCDaylightAtDeskReply:329,
   GetHWRevision:538,GetHWRevisionReply:539,ActorBootStateRequest:23,
   CheckPinCode:305,RestartDetector:1555,RestartDetectorReply:1556};
 const LOGIN_VALUE=285; // LoginModel.loginValue (ushort) – fest in der Original-App
@@ -137,9 +139,20 @@ class NativeDevice {
     await this.request(TG.GetSensorProfile,[],TG.GetSensorProfileReply,2500);
   }
   mtu(v){ try{NikoNative.requestMtu(this.address,v);}catch(e){} }
+  // Helligkeit (Tageslicht am Melder) auslesen: GetDLCDaylightAtDesk{Zone} -> Reply{Zone, Lux}
+  readLux(zone){ zone=zone||1; return this.request(TG.GetDLCDaylightAtDesk,[zone&0xFF],TG.GetDLCDaylightAtDeskReply,1800)
+    .then(p=>p?((p.payload[1]|(p.payload[2]<<8))>>>0):null); }
+  // Manuell schalten: SetRelay{Relay, Output}
+  setRelay(relay,output){ this.send(TG.SetRelay,[relay&0xFF, output&0xFF]); }
   ledGreen(){ this.send(TG.LEDPing,[2,1]); }   // LEDPing: ledColour=2 (Grün), ledCommand=1 (An)
   ledOff(){ this.send(TG.LEDPing,[2,0]); }      // Grün aus
-  disconnect(){ try{this.ledOff();}catch(e){} delete DEVREG[this.address]; try{NikoNative.disconnect(this.address);}catch(e){} this.connected=false; }
+  disconnect(){
+    this.connected=false; delete DEVREG[this.address];
+    if(this._luxTimer){clearInterval(this._luxTimer);this._luxTimer=null;}
+    const a=this.address;
+    try{ this.ledOff(); }catch(e){}            // Aus-Befehl ZUERST zustellen …
+    setTimeout(()=>{ try{NikoNative.disconnect(a);}catch(e){} }, 450); // … dann trennen
+  }
 }
 
 /* ---- URC-Gerät ---- */
