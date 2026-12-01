@@ -89,7 +89,7 @@ function renderScan(){
   if(!list.length){ b.appendChild(el('div','center','<div class="spin"></div>')); b.appendChild(el('div','hint','Noch nichts gefunden – Melder kurz stromlos/wieder an schalten.')); return; }
   list.forEach(d=>{
     const meta= state.mode==='urc' ? `${d.address} · ${d.rssi} dBm`
-      : `${d.type}${d.pn?' · '+d.pn:''}${d.locked?' · 🔒':''}<br>${d.rssi} dBm`;
+      : `${d.pn?d.pn+' · ':''}${d.address}<br>${d.rssi} dBm${d.locked?' · 🔒':''}`;
     b.appendChild(row(IC.det, d.name, meta, '›', ()=>selectDevice(d)));
   });
 }
