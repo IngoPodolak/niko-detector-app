@@ -222,7 +222,7 @@ on('notify',o=>{ const d=state.dev; if(!d||o.address!==d.address)return;
     else if(p.type===268){ d.userCfg=p.payload.slice(); }   // UserConfig (Rohdaten)
     else if(p.type===266){ d.profile=p.payload.slice(); }   // SensorProfile (Rohdaten)
     else if(p.type===329){ d.lux=(p.payload[1]|(p.payload[2]<<8))>>>0; } // gemessene Helligkeit
-    else if(p.type===1089){ d.daliZones=p.payload.slice(0,6); }         // Zonen-Belegung (Zone1..5, MUZ)
+    else if(p.type===1089){ d.daliZones=p.payload.slice(1,6); }         // Zonen-Belegung: Byte0=Kopf, Zone1..5 = payload[1..5]
     else if(p.type===1057){ d.daliStatus=p.payload[0]; }                // DaliStatusResult
     else if(p.type===539){ d.hw=hex(p.payload); }           // HW-Revision
   }
@@ -476,7 +476,7 @@ function buildDali(b,d){
   // Zonen-Belegung
   const zbox=el('div'); b.appendChild(zbox);
   const renderZones=()=>{ zbox.innerHTML='';
-    if(d.daliZones){ const names=['Zone 1','Zone 2','Zone 3','Zone 4','Zone 5','Multizone'];
+    if(d.daliZones){ const names=['Zone 1','Zone 2','Zone 3','Zone 4','Zone 5'];
       names.forEach((nm,i)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${nm}</div></div><div class="val">${d.daliZones[i]||0} Leuchten</div>`; zbox.appendChild(c); });
     } else { zbox.appendChild(el('div','hint','Zonen-Belegung noch nicht gelesen.')); } };
   renderZones();
