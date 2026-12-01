@@ -24,7 +24,10 @@ const TG = {Login:16,LoginReply:17,FactoryReset:261,FactoryResetReply:262,
   DaliGetZoneAssignmentCount:1088,DaliGetZoneAssignmentCountReply:1089,
   DaliHvacControl:1032,DaliCutOffControl:1031,
   DaliQueryControlGear:1033,DaliQueryControlGearReply:1067,
-  DaliDeviceControlA:1027,DaliDeviceControlB:1028,DaliDeviceControlC:1029,
+  DaliDeviceControl:1029,DaliDeviceControlReply:1063,
+  DaliGetDeviceDatabaseCount103:1047,DaliGetDeviceDatabaseCount103Reply:1076,
+  DaliGetDeviceDataType:1036,DaliGetDeviceDataTypeReply:1052,
+  DaliCommissioningReply:1058,
   GetWiredPushButtonList:275,GetWiredPushButtonListReply:276,
   GetBLEPushButtonList:289,GetBLEPushButtonListReply:290,
   GetDaliPushButtonList:319,GetDaliPushButtonListReply:320,
@@ -177,13 +180,19 @@ class NativeDevice {
   // PIN SETZEN/LÖSCHEN – NUR mit Gerät zum Testen (Lockout-Risiko; Rettung = Werksreset). Entwurf.
   setPin(pin){ const p=(pin|0)&0xFFFF; return this.request(TG.SetPinCode,[1,p&0xFF,(p>>8)&0xFF],TG.SetPinCodeReply,2500); }
   clearPin(){ return this.request(TG.ClrPinCode,[1],TG.ClrPinCodeReply,2500); }
-  // Geräteliste am Bus lesen (DaliQueryControlGear 1033 → Reply 1067). Antwort roh ins Log.
-  daliQuery(){ return this.request(TG.DaliQueryControlGear,[],TG.DaliQueryControlGearReply,3000); }
-  // Einzelnes Gerät identifizieren/schalten (DaliDeviceControl). Genaue Telegramm-Nr. noch unklar
-  // → wir probieren 1027/1028/1029; welche die Lampe leuchten lässt, ist die richtige (Reply im Log).
-  daliDeviceTry(short,cmd){ const c=cmd===undefined?DALI.IDENTIFY:cmd;
-    const pay=[short&0xFF].concat(le32(c)).concat([0]);
-    [TG.DaliDeviceControlA,TG.DaliDeviceControlB,TG.DaliDeviceControlC].forEach((t,i)=>{ setTimeout(()=>this.send(t,pay), i*600); }); }
+  // Anzahl Geräte in der Melder-Datenbank (DaliGetDeviceDatabaseCount103 1047 → 1076).
+  // Reply {Result, Flag, Count, BMSCount, RotaryCount} – Count = payload[2].
+  daliDbCount(){ return this.request(TG.DaliGetDeviceDatabaseCount103,[],TG.DaliGetDeviceDatabaseCount103Reply,3000); }
+  // Gerätetyp je Kurzadresse (DaliGetDeviceDataType 1036 → 1052). Reply {Result, DeviceType0, DeviceType1}.
+  daliDeviceType(addr){ return this.request(TG.DaliGetDeviceDataType,[addr&0xFF],TG.DaliGetDeviceDataTypeReply,2500); }
+  // Vorhandensein je Kurzadresse (DaliQueryControlGear 1033 → 1067). {ShortAddress, Query}. Reply {Result, Data}.
+  daliQueryGear(addr){ return this.request(TG.DaliQueryControlGear,[addr&0xFF,1],TG.DaliQueryControlGearReply,2500); }
+  // Einzelgerät identifizieren/schalten (DaliDeviceControl 1029). Format bestätigt:
+  // {ShortAddress:u1, Command:enum u4 LE, DirectLevel:u1}.
+  daliDeviceCtrl(addr,cmd,level){ const c=cmd===undefined?DALI.IDENTIFY:cmd;
+    this.send(TG.DaliDeviceControl,[addr&0xFF].concat(le32(c)).concat([level&0xFF])); }
+  // Bus neu kommissionieren (DaliCommissioning 1024). SearchType – adressiert ALLE Geräte neu!
+  daliCommission(searchType){ return this.request(TG.DaliCommissioning,[(searchType===undefined?1:searchType)&0xFF],TG.DaliCommissioningReply,8000); }
   daliHvac(relay){ this.send(TG.DaliHvacControl,[relay&0xFF]); }      // HLK-Relais
   daliCutOff(relay){ this.send(TG.DaliCutOffControl,[relay&0xFF]); }  // Abschalt-Relais
   // Taster-Liste lesen (je nach Familie)
