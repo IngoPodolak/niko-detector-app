@@ -110,7 +110,7 @@ class Updater(
         c.instanceFollowRedirects = true
         c.connectTimeout = 20000; c.readTimeout = 60000
         val out = File(ctx.cacheDir, "update.apk")
-        c.inputStream.use { input -> out.outputStream.use { input.copyTo(it) } }
+        c.inputStream.use { input -> out.outputStream().use { input.copyTo(it) } }
         return out
     }
 

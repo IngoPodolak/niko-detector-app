@@ -32,10 +32,6 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
 
     private val CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
-    init {
-        ctx.registerReceiver(bondReceiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
-    }
-
     // ---------------- scanning ----------------
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -216,6 +212,10 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
             }
             event(JSONObject().apply { put("type", "bond"); put("address", dev?.address ?: ""); put("state", s) })
         }
+    }
+
+    init {
+        ctx.registerReceiver(bondReceiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
     }
 
     // ---------------- helpers ----------------
