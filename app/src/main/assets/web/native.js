@@ -149,9 +149,11 @@ class NativeDevice {
   disconnect(){
     this.connected=false; delete DEVREG[this.address];
     if(this._luxTimer){clearInterval(this._luxTimer);this._luxTimer=null;}
-    const a=this.address;
-    try{ this.ledOff(); }catch(e){}            // Aus-Befehl ZUERST zustellen …
-    setTimeout(()=>{ try{NikoNative.disconnect(a);}catch(e){} }, 450); // … dann trennen
+    // Nativ: LED aus senden und erst nach dem Schreiben trennen (robust auch beim App-Schließen).
+    try{
+      if(NikoNative.closeWithLedOff) NikoNative.closeWithLedOff(this.address, PROTO.write, hex(buildTelegram(TG.LEDPing,[2,0])));
+      else { this.ledOff(); const a=this.address; setTimeout(()=>{try{NikoNative.disconnect(a);}catch(e){}},450); }
+    }catch(e){ try{NikoNative.disconnect(this.address);}catch(_){} }
   }
 }
 

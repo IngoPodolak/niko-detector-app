@@ -127,6 +127,30 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
         gatts.remove(address)?.let { it.disconnect(); it.close() }
     }
 
+    // Addresses that should be closed AFTER their next (LED-off) write completes.
+    private val closeAfterWrite = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * Sende ein (LED-aus-)Telegramm und schließe die Verbindung erst, wenn der
+     * Schreibvorgang durch ist – komplett nativ, damit es auch beim Schließen der
+     * App funktioniert (JS-Timer werden dann eingefroren).
+     */
+    @JavascriptInterface
+    fun closeWithLedOff(address: String, charUuid: String, hex: String) {
+        val gatt = gatts[address] ?: return
+        closing.add(address)
+        val ch = findChar(gatt, charUuid)
+        if (ch == null) { finalizeClose(address); return }
+        closeAfterWrite.add(address)
+        write(address, charUuid, hex)                 // LED-aus über die Queue
+        main.postDelayed({ if (closeAfterWrite.remove(address)) finalizeClose(address) }, 900)
+    }
+
+    private fun finalizeClose(address: String) {
+        clearQueue()
+        gatts.remove(address)?.let { try { it.disconnect() } catch (_: Exception) {}; try { it.close() } catch (_: Exception) {} }
+    }
+
     @JavascriptInterface
     fun write(address: String, charUuid: String, hex: String) {
         val gatt = gatts[address] ?: return
@@ -219,11 +243,16 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
             notify(gatt, ch, value)
         }
         override fun onCharacteristicWrite(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
+            val addr = gatt.device.address
             event(JSONObject().apply {
-                put("type", "writeResult"); put("address", gatt.device.address)
+                put("type", "writeResult"); put("address", addr)
                 put("char", ch.uuid.toString()); put("status", status)
             })
             opComplete()
+            // Falls dieser Melder nach dem (LED-aus-)Write geschlossen werden soll:
+            if (closeAfterWrite.remove(addr)) {
+                main.postDelayed({ finalizeClose(addr) }, 200) // kurz nachspülen lassen (write-no-response)
+            }
         }
         override fun onDescriptorWrite(gatt: BluetoothGatt, desc: BluetoothGattDescriptor, status: Int) {
             event(JSONObject().apply {
