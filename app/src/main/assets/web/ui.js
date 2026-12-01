@@ -206,10 +206,26 @@ function screenDetector(){
     b.appendChild(mk('Firmware', d.sw));
     b.appendChild(mk('Fehlerstatus', d.live.error));
     b.appendChild(mk('Empfangene Telegramme', d.frames.length));
-    const rd=el('button','btnline','Erneut auslesen'); rd.onclick=()=>{ d.send(TG.GetSensorSwVersion); d.send(TG.GetSensorErrorState); d.send(TG.GetSensorProfile); toast('Abfrage gesendet'); };
-    b.appendChild(rd);
-    b.appendChild(el('div','grp','Diagnose (Telegramme)'));
-    b.appendChild(el('div','log', d.frames.length?d.frames.join('\n'):'(noch keine Telegramme)'));
+
+    b.appendChild(el('div','grp','Test-Befehle (Antworten unten im Log)'));
+    const cmds=[
+      ['LED grün an',()=>d.ledGreen()],
+      ['LED aus',()=>d.ledOff()],
+      ['Firmware lesen',()=>d.send(TG.GetSensorSwVersion)],
+      ['Profil lesen',()=>d.send(TG.GetSensorProfile)],
+      ['UserConfig lesen',()=>d.send(TG.GetUserConfig)],
+      ['Fehlerstatus lesen',()=>d.send(TG.GetSensorErrorState)],
+      ['Boot-Status',()=>d.send(TG.ActorBootStateRequest)],
+      ['HW-Revision',()=>d.send(TG.GetHWRevision)],
+    ];
+    cmds.forEach(([n,fn])=>{ const btn=el('button','pilly','Senden'); btn.onclick=()=>{fn();toast('Gesendet: '+n);};
+      b.appendChild(row(IC.gauge,n,null,btn)); });
+
+    b.appendChild(el('div','grp','BLE-Diagnose (Live)'));
+    const dbx=el('div','log'); dbx.id='diagbox'; dbx.textContent=(typeof DIAG!=='undefined'&&DIAG.length)?DIAG.join('\n'):'(warte auf Ereignisse …)';
+    b.appendChild(dbx);
+    const cp=el('button','btnline','Diagnose kopieren'); cp.onclick=()=>{ try{navigator.clipboard.writeText(DIAG.join('\n'));toast('Diagnose kopiert');}catch(e){toast('Kopieren nicht möglich');} };
+    b.appendChild(cp);
   }
   s.appendChild(b);
   const fab=el('button','fab',IC.gear); fab.onclick=()=>{ state.tab=2; state.chan=null; screenDetector(); };

@@ -51,10 +51,28 @@ function parseAdv(rawHex){
            connectable: aa? (aa[0]===0) : true, mfg };
 }
 
-/* ---- Native-Event-Bus ---- */
+/* ---- Native-Event-Bus + Diagnose-Log ---- */
 const bus = {}; // type -> [handlers]
 function on(type,fn){ (bus[type]=bus[type]||[]).push(fn); }
-window.nikoEvent = function(o){ (bus[o.type]||[]).forEach(fn=>{try{fn(o);}catch(e){console.error(e);}}); };
+const DIAG = []; // Ringpuffer aller BLE-Ereignisse (für Diagnose-Ansicht)
+function diag(line){ const t=new Date().toLocaleTimeString(); DIAG.unshift(t+'  '+line); if(DIAG.length>120)DIAG.pop();
+  const bx=document.getElementById('diagbox'); if(bx)bx.textContent=DIAG.join('\n'); }
+function logEvent(o){
+  if(o.type==='connected'){
+    const svcs=(o.services||[]).map(s=>{
+      const sid=(s.uuid||'').slice(0,8);
+      const cs=(s.chars||[]).map(c=>(c.uuid||'').slice(4,8)+'/p'+c.props).join(',');
+      return sid+'['+cs+']';
+    }).join('  ');
+    diag('CONNECTED bond='+o.bond+'  svc: '+svcs);
+  }
+  else if(o.type==='notifyReady') diag('NOTIFY-ready status='+o.status);
+  else if(o.type==='writeResult') diag('WRITE '+(o.char||'').slice(4,8)+' status='+o.status);
+  else if(o.type==='notify') diag('◀ NOTIFY '+(o.char||'').slice(4,8)+'  '+o.hex);
+  else if(o.type==='disconnected') diag('DISCONNECTED status='+o.status);
+  else if(o.type==='scanFailed') diag('SCAN-FAILED code='+o.code);
+}
+window.nikoEvent = function(o){ try{logEvent(o);}catch(e){} (bus[o.type]||[]).forEach(fn=>{try{fn(o);}catch(e){console.error(e);}}); };
 
 /* ---- NativeBleDevice: ein Melder ---- */
 class NativeDevice {
@@ -75,7 +93,7 @@ class NativeDevice {
       NikoNative.connect(this.address); // kein Bonding – wie die Original-App
     });
   }
-  send(type,payload=[]){ NikoNative.write(this.address, PROTO.write, hex(buildTelegram(type,payload))); }
+  send(type,payload=[]){ const h=hex(buildTelegram(type,payload)); diag('▶ SEND '+(TG_NAME[type]||type)+'  '+h); NikoNative.write(this.address, PROTO.write, h); }
   ledGreen(){ this.send(TG.LEDCommand,[2,1]); }   // ledColour=2 (Grün), ledCommand=1 (An)
   ledOff(){ this.send(TG.LEDCommand,[2,0]); }
   disconnect(){ try{this.ledOff();}catch(e){} try{NikoNative.disconnect(this.address);}catch(e){} this.connected=false; }
