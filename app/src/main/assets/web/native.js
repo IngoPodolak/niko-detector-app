@@ -73,6 +73,7 @@ function logEvent(o){
   else if(o.type==='writeResult') diag('WRITE '+(o.char||'').slice(4,8)+' status='+o.status);
   else if(o.type==='notify') diag('◀ NOTIFY '+(o.char||'').slice(4,8)+'  '+o.hex);
   else if(o.type==='disconnected') diag('DISCONNECTED status='+o.status);
+  else if(o.type==='mtu') diag('MTU='+o.mtu+' status='+o.status);
   else if(o.type==='scanFailed') diag('SCAN-FAILED code='+o.code);
 }
 window.nikoEvent = function(o){ try{logEvent(o);}catch(e){} (bus[o.type]||[]).forEach(fn=>{try{fn(o);}catch(e){console.error(e);}}); };
@@ -111,6 +112,26 @@ class NativeDevice {
     });
   }
   send(type,payload=[]){ const h=hex(buildTelegram(type,payload)); diag('▶ SEND '+(TG_NAME[type]||type)+'  '+h); NikoNative.write(this.address, PROTO.write, h); }
+  // Ein Telegramm senden und auf die passende Antwort warten (request/response, einzeln).
+  request(type,payload=[],replyType=null,timeout=1800){
+    return new Promise(res=>{
+      let done=false;
+      const arr=(bus['notify']=bus['notify']||[]);
+      const h=o=>{ if(done||o.address!==this.address)return; const p=parseTelegram(unhex(o.hex)); if(!p)return;
+        if(replyType==null||p.type===replyType){ finish(p); } };
+      const finish=p=>{ if(done)return; done=true; clearTimeout(to); const i=arr.indexOf(h); if(i>=0)arr.splice(i,1); res(p); };
+      const to=setTimeout(()=>finish(null),timeout);
+      arr.push(h); this.send(type,payload);
+    });
+  }
+  // Alle Melderdaten nacheinander auslesen (der Melder beantwortet nur einzeln).
+  async readAll(){
+    await this.request(TG.GetSensorSwVersion,[],TG.GetSensorSwVersionReply);
+    await this.request(TG.GetSensorErrorState,[],TG.GetSensorErrorStateReply);
+    await this.request(TG.GetUserConfig,[],TG.GetUserConfigReply,2500);
+    await this.request(TG.GetSensorProfile,[],TG.GetSensorProfileReply,2500);
+  }
+  mtu(v){ try{NikoNative.requestMtu(this.address,v);}catch(e){} }
   ledGreen(){ this.send(TG.LEDPing,[2,1]); }   // LEDPing: ledColour=2 (Grün), ledCommand=1 (An)
   ledOff(){ this.send(TG.LEDPing,[2,0]); }      // Grün aus
   disconnect(){ try{this.ledOff();}catch(e){} delete DEVREG[this.address]; try{NikoNative.disconnect(this.address);}catch(e){} this.connected=false; }

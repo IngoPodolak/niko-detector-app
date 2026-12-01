@@ -151,11 +151,10 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
             gatt.setCharacteristicNotification(ch, true)
             val cccd = ch.getDescriptor(CCCD)
             if (cccd == null) { opComplete(); return@enqueue }
-            // Notify UND Indicate abonnieren, wenn beides unterstützt wird (cdd1: p48).
-            val notify = ch.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0
-            val indicate = ch.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
-            val bits = (if (notify) 0x01 else 0) or (if (indicate) 0x02 else 0)
-            val value = byteArrayOf((if (bits == 0) 0x01 else bits).toByte(), 0x00)
+            // Indicate bevorzugen (cdd1 unterstützt Notify+Indicate, LoginReply kam als Indication).
+            val value = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0)
+                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+            else BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
             val ok: Boolean = if (Build.VERSION.SDK_INT >= 33) {
                 gatt.writeDescriptor(cccd, value) == BluetoothGatt.GATT_SUCCESS
             } else {
@@ -164,6 +163,12 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
             }
             if (!ok) opComplete()
         }
+    }
+
+    @JavascriptInterface
+    fun requestMtu(address: String, mtu: Int) {
+        val gatt = gatts[address] ?: return
+        enqueue { if (!gatt.requestMtu(mtu)) opComplete() }
     }
 
     @JavascriptInterface
@@ -194,12 +199,11 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
         }
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             retries[gatt.device.address] = 0 // reached a good state
-            // Große MTU aushandeln wie die Original-App (DefaultMTU=300). Das
-            // 'connected'-Event folgt erst nach onMtuChanged.
-            enqueue { if (!gatt.requestMtu(300)) { emitConnected(gatt); opComplete() } }
+            emitConnected(gatt)
+            opComplete()
         }
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-            emitConnected(gatt)
+            event(JSONObject().apply { put("type", "mtu"); put("mtu", mtu); put("status", status) })
             opComplete()
         }
         @Deprecated("Deprecated in Java")

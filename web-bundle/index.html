@@ -122,7 +122,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-01 08:23 UTC";</script>
+<script>window.__BUNDLE__="2026-12-01 08:40 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -199,6 +199,7 @@ function logEvent(o){
   else if(o.type==='writeResult') diag('WRITE '+(o.char||'').slice(4,8)+' status='+o.status);
   else if(o.type==='notify') diag('◀ NOTIFY '+(o.char||'').slice(4,8)+'  '+o.hex);
   else if(o.type==='disconnected') diag('DISCONNECTED status='+o.status);
+  else if(o.type==='mtu') diag('MTU='+o.mtu+' status='+o.status);
   else if(o.type==='scanFailed') diag('SCAN-FAILED code='+o.code);
 }
 window.nikoEvent = function(o){ try{logEvent(o);}catch(e){} (bus[o.type]||[]).forEach(fn=>{try{fn(o);}catch(e){console.error(e);}}); };
@@ -237,6 +238,26 @@ class NativeDevice {
     });
   }
   send(type,payload=[]){ const h=hex(buildTelegram(type,payload)); diag('▶ SEND '+(TG_NAME[type]||type)+'  '+h); NikoNative.write(this.address, PROTO.write, h); }
+  // Ein Telegramm senden und auf die passende Antwort warten (request/response, einzeln).
+  request(type,payload=[],replyType=null,timeout=1800){
+    return new Promise(res=>{
+      let done=false;
+      const arr=(bus['notify']=bus['notify']||[]);
+      const h=o=>{ if(done||o.address!==this.address)return; const p=parseTelegram(unhex(o.hex)); if(!p)return;
+        if(replyType==null||p.type===replyType){ finish(p); } };
+      const finish=p=>{ if(done)return; done=true; clearTimeout(to); const i=arr.indexOf(h); if(i>=0)arr.splice(i,1); res(p); };
+      const to=setTimeout(()=>finish(null),timeout);
+      arr.push(h); this.send(type,payload);
+    });
+  }
+  // Alle Melderdaten nacheinander auslesen (der Melder beantwortet nur einzeln).
+  async readAll(){
+    await this.request(TG.GetSensorSwVersion,[],TG.GetSensorSwVersionReply);
+    await this.request(TG.GetSensorErrorState,[],TG.GetSensorErrorStateReply);
+    await this.request(TG.GetUserConfig,[],TG.GetUserConfigReply,2500);
+    await this.request(TG.GetSensorProfile,[],TG.GetSensorProfileReply,2500);
+  }
+  mtu(v){ try{NikoNative.requestMtu(this.address,v);}catch(e){} }
   ledGreen(){ this.send(TG.LEDPing,[2,1]); }   // LEDPing: ledColour=2 (Grün), ledCommand=1 (An)
   ledOff(){ this.send(TG.LEDPing,[2,0]); }      // Grün aus
   disconnect(){ try{this.ledOff();}catch(e){} delete DEVREG[this.address]; try{NikoNative.disconnect(this.address);}catch(e){} this.connected=false; }
@@ -523,9 +544,9 @@ function confirmConnect(){
   state.dev=dev; state.tab=0; state.chan=null;
   dev.cfg.lux=dev.cfg.lux??7; dev.cfg.time=dev.cfg.time??5; dev.cfg.sens=dev.cfg.sens??3;
   nav('s-connecting'); $('#s-connecting .nm').textContent='Mit dem Melder verbinden …';
-  // Melderdaten auslesen (Queue serialisiert die Telegramme automatisch)
-  [TG.GetSensorProfile,TG.GetUserConfig,TG.GetSensorSwVersion,TG.GetSensorErrorState].forEach(t=>dev.send(t));
-  setTimeout(()=>{ if(state.dev===dev){ screenDetector(); nav('s-detector'); } }, 850);
+  screenDetector(); nav('s-detector');
+  // Melderdaten nacheinander auslesen (einzeln, mit Warten auf Antwort)
+  dev.readAll().then(()=>{ if(state.dev===dev && $('#s-detector').classList.contains('on')) screenDetector(); });
 }
 function backToScan(){ state.selAddr=null; state.selState=null; state.pending=null; state.dev=null; state.chan=null;
   state.scan={}; nav('s-scan'); renderScan(); if(NATIVE){ try{NikoNative.startScan();}catch(e){} } }
@@ -592,15 +613,19 @@ function screenDetector(){
     b.appendChild(mk('Fehlerstatus', d.live.error));
     b.appendChild(mk('Empfangene Telegramme', d.frames.length));
 
+    const rd=el('button','done','Alle Werte auslesen (nacheinander)'); rd.onclick=()=>{ toast('Lese aus …'); d.readAll(); };
+    b.appendChild(rd);
+
     b.appendChild(el('div','grp','Test-Befehle (Antworten unten im Log)'));
     const cmds=[
       ['LED grün an',()=>d.ledGreen()],
       ['LED aus',()=>d.ledOff()],
+      ['MTU 300 anfordern',()=>d.mtu(300)],
+      ['MTU 185 anfordern',()=>d.mtu(185)],
       ['Firmware lesen',()=>d.send(TG.GetSensorSwVersion)],
       ['Profil lesen',()=>d.send(TG.GetSensorProfile)],
       ['UserConfig lesen',()=>d.send(TG.GetUserConfig)],
       ['Fehlerstatus lesen',()=>d.send(TG.GetSensorErrorState)],
-      ['Boot-Status',()=>d.send(TG.ActorBootStateRequest)],
       ['HW-Revision',()=>d.send(TG.GetHWRevision)],
     ];
     cmds.forEach(([n,fn])=>{ const btn=el('button','pilly','Senden'); btn.onclick=()=>{fn();toast('Gesendet: '+n);};

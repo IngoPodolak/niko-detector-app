@@ -138,9 +138,9 @@ function confirmConnect(){
   state.dev=dev; state.tab=0; state.chan=null;
   dev.cfg.lux=dev.cfg.lux??7; dev.cfg.time=dev.cfg.time??5; dev.cfg.sens=dev.cfg.sens??3;
   nav('s-connecting'); $('#s-connecting .nm').textContent='Mit dem Melder verbinden …';
-  // Melderdaten auslesen (Queue serialisiert die Telegramme automatisch)
-  [TG.GetSensorProfile,TG.GetUserConfig,TG.GetSensorSwVersion,TG.GetSensorErrorState].forEach(t=>dev.send(t));
-  setTimeout(()=>{ if(state.dev===dev){ screenDetector(); nav('s-detector'); } }, 850);
+  screenDetector(); nav('s-detector');
+  // Melderdaten nacheinander auslesen (einzeln, mit Warten auf Antwort)
+  dev.readAll().then(()=>{ if(state.dev===dev && $('#s-detector').classList.contains('on')) screenDetector(); });
 }
 function backToScan(){ state.selAddr=null; state.selState=null; state.pending=null; state.dev=null; state.chan=null;
   state.scan={}; nav('s-scan'); renderScan(); if(NATIVE){ try{NikoNative.startScan();}catch(e){} } }
@@ -207,15 +207,19 @@ function screenDetector(){
     b.appendChild(mk('Fehlerstatus', d.live.error));
     b.appendChild(mk('Empfangene Telegramme', d.frames.length));
 
+    const rd=el('button','done','Alle Werte auslesen (nacheinander)'); rd.onclick=()=>{ toast('Lese aus …'); d.readAll(); };
+    b.appendChild(rd);
+
     b.appendChild(el('div','grp','Test-Befehle (Antworten unten im Log)'));
     const cmds=[
       ['LED grün an',()=>d.ledGreen()],
       ['LED aus',()=>d.ledOff()],
+      ['MTU 300 anfordern',()=>d.mtu(300)],
+      ['MTU 185 anfordern',()=>d.mtu(185)],
       ['Firmware lesen',()=>d.send(TG.GetSensorSwVersion)],
       ['Profil lesen',()=>d.send(TG.GetSensorProfile)],
       ['UserConfig lesen',()=>d.send(TG.GetUserConfig)],
       ['Fehlerstatus lesen',()=>d.send(TG.GetSensorErrorState)],
-      ['Boot-Status',()=>d.send(TG.ActorBootStateRequest)],
       ['HW-Revision',()=>d.send(TG.GetHWRevision)],
     ];
     cmds.forEach(([n,fn])=>{ const btn=el('button','pilly','Senden'); btn.onclick=()=>{fn();toast('Gesendet: '+n);};
