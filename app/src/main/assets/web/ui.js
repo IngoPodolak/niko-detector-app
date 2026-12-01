@@ -88,43 +88,62 @@ function renderScan(){
   const list=Object.values(state.scan).sort((a,c)=>c.rssi-a.rssi); // nächster (stärkstes Signal) oben
   if(!list.length){ b.appendChild(el('div','center','<div class="spin"></div>')); b.appendChild(el('div','hint','Noch nichts gefunden – Melder kurz stromlos/wieder an schalten.')); return; }
   list.forEach(d=>{
-    const meta= state.mode==='urc' ? `${d.address} · ${d.rssi} dBm`
-      : `${d.pn?d.pn+' · ':''}${d.address}<br>${d.rssi} dBm${d.locked?' · 🔒':''}`;
-    b.appendChild(row(IC.det, d.name, meta, '›', ()=>selectDevice(d)));
+    const selected = state.selAddr===d.address;
+    if(selected && state.mode!=='urc'){
+      const lit = state.selState==='lit';
+      const c=el('div','card sel');
+      c.innerHTML=`<div class="ico${lit?' lit':''}">${IC.det}</div>`+
+        `<div class="gr"><div class="nm">${d.name}</div>`+
+        `<div class="meta">${d.address}${d.locked?' · 🔒':''}<br>`+
+        `${lit?'<span class="litlbl">Melder leuchtet grün</span>':'verbindet …'}</div></div>`;
+      if(lit){ const btn=el('button','pilly wht','Verbinden'); btn.onclick=e=>{e.stopPropagation();confirmConnect();}; c.appendChild(btn); }
+      else { c.appendChild(el('div','spin sm')); }
+      b.appendChild(c);
+    } else {
+      const meta = state.mode==='urc' ? d.address
+        : `${d.address}${d.locked?' · 🔒':''}`;
+      b.appendChild(row(IC.det, d.name, meta, '›', ()=>selectDevice(d)));
+    }
   });
 }
 
-/* =================== Auswählen → grün leuchten → Verbinden =================== */
+/* =================== Antippen → grün leuchten (inline) → Verbinden =================== */
 async function selectDevice(d){
-  stopScan();
   if(state.mode==='urc'){
+    stopScan();
     nav('s-connecting'); $('#s-connecting .nm').textContent=d.name;
     try{ const u=new NativeUrc(d.address,d.name); await u.connect(); state.urc=u; screenUrcPick(); nav('s-urcpick'); }
     catch(e){ toast('Fehlgeschlagen: '+(e.message||e)); backToScan(); }
     return;
   }
-  nav('s-connecting'); $('#s-connecting .nm').textContent='Melder leuchtet grün …';
+  // bereits ausgewählten Melder trennen
+  if(state.pending && state.pending.address!==d.address){ try{state.pending.disconnect();}catch(e){} state.pending=null; }
+  stopScan();
+  state.selAddr=d.address; state.selState='connecting'; renderScan();
   const dev=new NativeDevice(d.address, d.type||('Melder '+d.address.slice(-5)));
-  dev.pn=d.pn;
-  try{ await dev.connect(); state.pending=dev; screenConfirm(d); nav('s-confirm'); }
-  catch(e){ toast('Verbindung fehlgeschlagen: '+(e.message||e)); backToScan(); }
+  dev.pn=d.pn; dev.channels = (d.pn && is2ch(d.pn))?2:1;
+  try{
+    await dev.connect();            // verbindet + Linse grün (LEDCommand) über die Queue
+    state.pending=dev; state.selState='lit'; renderScan();
+  }catch(e){
+    toast('Verbindung fehlgeschlagen: '+(e.message||e));
+    state.selAddr=null; state.selState=null; state.pending=null;
+    nav('s-scan'); renderScan(); if(NATIVE){try{NikoNative.startScan();}catch(_){}}
+  }
 }
-function screenConfirm(d){
-  const dev=state.pending; const s=$('#s-confirm'); s.innerHTML='';
-  s.appendChild(topBar('Melder gefunden',{x:()=>{ if(state.pending){state.pending.disconnect();state.pending=null;} backToScan(); }}));
-  const b=el('div','body');
-  b.appendChild(el('div','card col center','<div class="greenlens"></div><div class="nm" style="margin-top:12px">Die Linse des Melders leuchtet grün</div><div class="meta" style="margin-top:4px">Ist es der richtige Melder? Dann verbinden.</div>'));
-  const info=el('div','card flat'); info.innerHTML=`<div class="ico">${IC.det}</div><div class="gr"><div class="nm">${dev.name}</div><div class="meta">${d.pn||''} · ${d.address}</div></div>`;
-  b.appendChild(info);
-  const go=el('button','done','Verbinden'); go.onclick=()=>{ state.dev=dev; state.pending=null; state.tab=0;
-    [TG.GetSensorProfile,TG.GetSensorSwVersion,TG.GetSensorErrorState].forEach((t,i)=>setTimeout(()=>dev.send(t),300+i*400));
-    screenDetector(); nav('s-detector'); };
-  b.appendChild(go);
-  const other=el('button','btnline','Anderer Melder'); other.onclick=()=>{ dev.disconnect(); state.pending=null; backToScan(); };
-  b.appendChild(other);
-  s.appendChild(b);
+function is2ch(pn){ const e=(typeof DETECTORS!=='undefined')?DETECTORS.find(x=>x.name===pn):null; return e&&(e.out==='twoChannel'||e.out==='2'); }
+
+function confirmConnect(){
+  const dev=state.pending; if(!dev)return;
+  state.dev=dev; state.tab=0; state.chan=null;
+  dev.cfg.lux=dev.cfg.lux??7; dev.cfg.time=dev.cfg.time??5; dev.cfg.sens=dev.cfg.sens??3;
+  nav('s-connecting'); $('#s-connecting .nm').textContent='Mit dem Melder verbinden …';
+  // Melderdaten auslesen (Queue serialisiert die Telegramme automatisch)
+  [TG.GetSensorProfile,TG.GetUserConfig,TG.GetSensorSwVersion,TG.GetSensorErrorState].forEach(t=>dev.send(t));
+  setTimeout(()=>{ if(state.dev===dev){ screenDetector(); nav('s-detector'); } }, 850);
 }
-function backToScan(){ state.scan={}; nav('s-scan'); renderScan(); if(NATIVE){ try{NikoNative.startScan();}catch(e){} } }
+function backToScan(){ state.selAddr=null; state.selState=null; state.pending=null; state.dev=null; state.chan=null;
+  state.scan={}; nav('s-scan'); renderScan(); if(NATIVE){ try{NikoNative.startScan();}catch(e){} } }
 
 /* Notify/Bond/Disconnect global */
 on('notify',o=>{ const d=state.dev; if(!d||o.address!==d.address)return;
@@ -134,37 +153,67 @@ on('notify',o=>{ const d=state.dev; if(!d||o.address!==d.address)return;
     if(p.name==='GetSensorErrorStateReply'||p.type===316){ d.live.error=hex(p.payload); } }
   if($('#s-detector').classList.contains('on')) screenDetector();
 });
-on('bond',o=>{ const d=state.dev; if(d&&o.address===d.address){ d.bond=o.state; if($('#s-detector').classList.contains('on'))screenDetector(); if(o.state==='bonded')toast('Gekoppelt ✓'); } });
-on('disconnected',o=>{ const d=state.dev; if(d&&o.address===d.address){ d.connected=false; if($('#s-detector').classList.contains('on'))screenDetector(); } });
+on('bond',o=>{ const d=state.dev; if(d&&o.address===d.address){ d.bond=o.state; if($('#s-detector').classList.contains('on'))screenDetector(); } });
+on('disconnected',o=>{
+  // Abbruch während der Auswahl (vor „Verbinden“) → Zeile zurücksetzen
+  if(state.pending && o.address===state.pending.address && state.dev!==state.pending){
+    state.pending=null; state.selAddr=null; state.selState=null;
+    if($('#s-scan').classList.contains('on')){ toast('Verbindung verloren'); renderScan(); if(NATIVE){try{NikoNative.startScan();}catch(e){}} }
+    return;
+  }
+  const d=state.dev;
+  if(d&&o.address===d.address){ d.connected=false; if($('#s-detector').classList.contains('on'))screenDetector(); }
+});
 
-/* =================== Melder =================== */
+/* =================== Melder (Kanäle | Taster | Feinabstimmung | Info) =================== */
 function screenDetector(){
   const d=state.dev; const s=$('#s-detector'); s.innerHTML='';
-  const tabs=['Status','Feintuning','Diagnose'];
-  s.appendChild(topBar(d.name,{x:()=>{d.disconnect();backToScan();},tabs,activeTab:state.tab,onTab:i=>{state.tab=i;screenDetector();}}));
+  const tabs=['Kanäle','Taster','Feinabstimmung','Info'];
+  s.appendChild(topBar(d.name,{x:()=>{d.disconnect();backToScan();},tabs,activeTab:state.tab,
+    onTab:i=>{state.tab=i; state.chan=null; screenDetector();}}));
   const b=el('div','body');
-  b.appendChild(el('div','banner'+(d.connected?' g':' r'), d.connected?'Verbunden · Melder leuchtet grün':'Verbindung getrennt'));
-  if(state.tab===0){
+  if(!d.connected) b.appendChild(el('div','banner r','Verbindung getrennt – zurück zur Übersicht'));
+
+  if(state.tab===0){            // Kanäle
+    if(state.chan==null){
+      b.appendChild(el('div','sub2','Wählen Sie einen Kanal aus, um seine Einstellungen zu ändern'));
+      const n=d.channels||1;
+      for(let i=1;i<=n;i++){
+        const c=el('div','card');
+        c.innerHTML=`<div class="gr"><div class="nm">Kanal ${i}</div>`+
+          `<div class="meta">Luxwert : ${LUX[d.cfg.lux]}<br>Timer : ${DUR[d.cfg.time][0]}<br>`+
+          `Melder wird verwendet für : Wenn Bewegung erkannt wird</div></div>`;
+        c.appendChild(el('div','chev','›'));
+        c.onclick=(j=>()=>{state.chan=j;screenDetector();})(i);
+        b.appendChild(c);
+      }
+    } else {
+      const bk=el('button','btnline','‹ Zurück zu den Kanälen'); bk.onclick=()=>{state.chan=null;screenDetector();};
+      b.appendChild(bk);
+      b.appendChild(el('div','grp','Kanal '+state.chan));
+      buildFine(b,d);
+    }
+  } else if(state.tab===1){     // Taster
+    b.appendChild(el('div','sub2','Tastereinstellungen des Melders'));
+    b.appendChild(el('div','hint','Die Tasterkonfiguration wird angezeigt, sobald der Melder sie meldet. (Wird gerade kalibriert.)'));
+  } else if(state.tab===2){     // Feinabstimmung
+    b.appendChild(el('div','sub2','Feinabstimmung des Melders'));
+    buildFine(b,d);
+  } else {                      // Info / Diagnose
     const mk=(n,v)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${n}</div></div><div class="val">${v||'—'}</div>`; return c; };
+    b.appendChild(mk('Produkt', d.pn||'—'));
+    b.appendChild(mk('MAC', d.address));
     b.appendChild(mk('Firmware', d.sw));
     b.appendChild(mk('Fehlerstatus', d.live.error));
     b.appendChild(mk('Empfangene Telegramme', d.frames.length));
-    const rd=el('button','btnline','Erneut auslesen'); rd.onclick=()=>{ d.send(TG.GetSensorSwVersion); d.send(TG.GetSensorErrorState); toast('Abfrage gesendet'); };
+    const rd=el('button','btnline','Erneut auslesen'); rd.onclick=()=>{ d.send(TG.GetSensorSwVersion); d.send(TG.GetSensorErrorState); d.send(TG.GetSensorProfile); toast('Abfrage gesendet'); };
     b.appendChild(rd);
-    if(!d.frames.length) b.appendChild(el('div','hint','Verbunden – Antworten des Melders erscheinen hier, sobald sie kommen.'));
-  } else if(state.tab===1){
-    buildFine(b,d);
-  } else {
-    b.appendChild(el('div','grp','Gesendet/Empfangen (Diagnose)'));
-    const log=el('div','log', d.frames.length?d.frames.join('\n'):'(noch keine Telegramme)');
-    b.appendChild(log);
-    const grp=el('div','grp','Test-Befehle'); b.appendChild(grp);
-    [['Firmware lesen',TG.GetSensorSwVersion],['Profil lesen',TG.GetSensorProfile],['Status lesen',TG.GetSensorErrorState],['Boot-Status',TG.ActorBootStateRequest],['HW-Revision',TG.GetHWRevision]].forEach(([n,t])=>{
-      const btn=el('button','pilly','Senden'); btn.onclick=()=>{ d.send(t); toast('Gesendet: '+n); };
-      b.appendChild(row(IC.gauge,n,'Telegramm '+t,btn));
-    });
+    b.appendChild(el('div','grp','Diagnose (Telegramme)'));
+    b.appendChild(el('div','log', d.frames.length?d.frames.join('\n'):'(noch keine Telegramme)'));
   }
   s.appendChild(b);
+  const fab=el('button','fab',IC.gear); fab.onclick=()=>{ state.tab=2; state.chan=null; screenDetector(); };
+  s.appendChild(fab);
 }
 const LUX=[20,50,100,150,200,300,400,500,750,1000,1500,2000,'∞'];
 const DUR=[['0 s',0],['15 s',15],['30 s',30],['1 min',60],['2 min',120],['5 min',300],['10 min',600],['15 min',900],['30 min',1800],['1 h',3600],['2 h',7200]];
@@ -196,13 +245,15 @@ function writeCfg(d){
 function initScreens(){
   const ids=['s-start','s-scan','s-connecting','s-confirm','s-detector','s-demopick','s-democfg','s-urcpick','s-urcctl','s-update'];
   const app=$('#app'); ids.forEach(id=>{ const d=el('div','screen'+(id==='s-start'?' on':'')); d.id=id; app.appendChild(d); });
-  $('#s-connecting').innerHTML='<div class="body" style="justify-content:center;align-items:center;gap:16px;padding-bottom:120px"><div class="spin"></div><div class="nm">Verbinde &amp; koppele …</div><div class="hint">Am Melder ggf. Kopplung bestätigen</div></div>';
+  $('#s-connecting').innerHTML='<div class="body" style="justify-content:center;align-items:center;gap:16px;padding-bottom:120px"><div class="spin"></div><div class="nm">Mit dem Melder verbinden …</div><div class="hint">Bitte kurz warten</div></div>';
 }
 window.nikoBack = function(){
   if($('#s-start').classList.contains('on'))return false;
   if($('#s-detector').classList.contains('on')){ if(state.dev)state.dev.disconnect(); backToScan(); return true; }
-  if($('#s-confirm').classList.contains('on')){ if(state.pending){state.pending.disconnect();state.pending=null;} backToScan(); return true; }
-  if($('#s-scan').classList.contains('on')){ stopScan(); nav('s-start'); return true; }
+  if($('#s-scan').classList.contains('on')){
+    if(state.pending){ try{state.pending.disconnect();}catch(e){} state.pending=null; state.selAddr=null; state.selState=null; renderScan(); return true; }
+    stopScan(); nav('s-start'); return true;
+  }
   nav('s-start'); return true;
 };
 

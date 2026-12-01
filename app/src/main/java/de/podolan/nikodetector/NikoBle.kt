@@ -10,17 +10,22 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.webkit.JavascriptInterface
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * Native BLE transport exposed to the WebView as `NikoNative`.
  *
- * Unlike Web Bluetooth or an ESPHome proxy, Android's stack performs real
- * pairing/bonding, which the Niko P40/M40 detectors require before they accept
- * commands. Events are pushed to JS via window.nikoEvent(jsonString).
+ * The Niko P40/M40 detectors connect WITHOUT Android bonding (exactly like the
+ * original Niko detector tool). Android GATT requires strict serialization of
+ * operations (one write/descriptor-write/discovery at a time), so all commands
+ * go through an operation queue. Early disconnects (status 133/8) are retried.
+ * Events are pushed to JS via window.nikoEvent(jsonString).
  */
 @SuppressLint("MissingPermission")
 class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
@@ -29,8 +34,31 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
     private val adapter: BluetoothAdapter? = manager.adapter
     private val gatts = HashMap<String, BluetoothGatt>()
     private var scanning = false
+    private val main = Handler(Looper.getMainLooper())
 
     private val CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
+    // addresses we are deliberately closing (so their disconnect isn't retried)
+    private val closing = HashSet<String>()
+    private val retries = HashMap<String, Int>()
+    private val MAX_RETRIES = 2
+
+    // ---------------- GATT operation queue ----------------
+    // Android BLE allows only ONE outstanding GATT operation at a time. Each op
+    // is a lambda that issues exactly one GATT call; its completion callback
+    // calls opComplete() to release the next.
+    private val opQueue = ConcurrentLinkedQueue<() -> Unit>()
+    @Volatile private var opBusy = false
+
+    private fun enqueue(op: () -> Unit) { opQueue.add(op); drain() }
+    @Synchronized private fun drain() {
+        if (opBusy) return
+        val op = opQueue.poll() ?: return
+        opBusy = true
+        try { op() } catch (e: Exception) { opBusy = false; drain() }
+    }
+    private fun opComplete() { opBusy = false; drain() }
+    private fun clearQueue() { opQueue.clear(); opBusy = false }
 
     // ---------------- scanning ----------------
     private val scanCallback = object : ScanCallback() {
@@ -73,7 +101,14 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
     @JavascriptInterface
     fun connect(address: String) {
         stopScan()
+        closing.remove(address)
+        retries[address] = 0
+        openGatt(address)
+    }
+
+    private fun openGatt(address: String) {
         val dev = adapter?.getRemoteDevice(address) ?: return
+        clearQueue()
         val gatt = if (Build.VERSION.SDK_INT >= 23)
             dev.connectGatt(ctx, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
         else dev.connectGatt(ctx, false, gattCallback)
@@ -81,56 +116,51 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
     }
 
     @JavascriptInterface
-    fun bond(address: String) {
-        val dev = adapter?.getRemoteDevice(address) ?: return
-        if (dev.bondState == BluetoothDevice.BOND_BONDED) {
-            event(JSONObject().apply { put("type", "bond"); put("address", address); put("state", "bonded") })
-        } else {
-            dev.createBond()
-        }
-    }
-
-    @JavascriptInterface
     fun disconnect(address: String) {
+        closing.add(address)
+        clearQueue()
         gatts.remove(address)?.let { it.disconnect(); it.close() }
     }
 
     @JavascriptInterface
     fun write(address: String, charUuid: String, hex: String) {
         val gatt = gatts[address] ?: return
-        val ch = findChar(gatt, charUuid) ?: return
         val data = hexToBytes(hex)
-        if (Build.VERSION.SDK_INT >= 33) {
-            val type = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
-                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-            else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            gatt.writeCharacteristic(ch, data, type)
-        } else {
-            @Suppress("DEPRECATION")
-            run {
-                ch.writeType = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
-                    BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-                ch.value = data
-                gatt.writeCharacteristic(ch)
+        enqueue {
+            val ch = findChar(gatt, charUuid)
+            if (ch == null) { opComplete(); return@enqueue }
+            val noResp = ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
+            val type = if (noResp) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                       else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            val ok: Boolean = if (Build.VERSION.SDK_INT >= 33) {
+                gatt.writeCharacteristic(ch, data, type) == BluetoothGatt.GATT_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                run { ch.writeType = type; ch.value = data; gatt.writeCharacteristic(ch) }
             }
+            if (!ok) opComplete() // couldn't start → don't stall the queue
         }
     }
 
     @JavascriptInterface
     fun enableNotify(address: String, charUuid: String) {
         val gatt = gatts[address] ?: return
-        val ch = findChar(gatt, charUuid) ?: return
-        gatt.setCharacteristicNotification(ch, true)
-        val cccd = ch.getDescriptor(CCCD) ?: return
-        val both = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE // 0x01
-        val indicate = BluetoothGattDescriptor.ENABLE_INDICATION_VALUE // 0x02
-        val value = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0) indicate else both
-        if (Build.VERSION.SDK_INT >= 33) {
-            gatt.writeDescriptor(cccd, value)
-        } else {
-            @Suppress("DEPRECATION")
-            run { cccd.value = value; gatt.writeDescriptor(cccd) }
+        enqueue {
+            val ch = findChar(gatt, charUuid)
+            if (ch == null) { opComplete(); return@enqueue }
+            gatt.setCharacteristicNotification(ch, true)
+            val cccd = ch.getDescriptor(CCCD)
+            if (cccd == null) { opComplete(); return@enqueue }
+            val value = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0)
+                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+            else BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            val ok: Boolean = if (Build.VERSION.SDK_INT >= 33) {
+                gatt.writeDescriptor(cccd, value) == BluetoothGatt.GATT_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                run { cccd.value = value; gatt.writeDescriptor(cccd) }
+            }
+            if (!ok) opComplete()
         }
     }
 
@@ -142,16 +172,26 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             val addr = gatt.device.address
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                gatt.requestMtu(185)
+                // Small telegrams fit the default MTU → discover directly (queued).
+                enqueue { if (!gatt.discoverServices()) opComplete() }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                event(JSONObject().apply { put("type", "disconnected"); put("address", addr); put("status", status) })
-                gatts.remove(addr)?.close()
+                clearQueue()
+                gatt.close()
+                val intentional = closing.remove(addr)
+                val tried = retries[addr] ?: 0
+                if (!intentional && status != BluetoothGatt.GATT_SUCCESS && tried < MAX_RETRIES) {
+                    // Android BLE flakiness (133/8/19): retry a couple of times.
+                    retries[addr] = tried + 1
+                    main.postDelayed({ openGatt(addr) }, 400)
+                } else {
+                    gatts.remove(addr)
+                    retries.remove(addr)
+                    event(JSONObject().apply { put("type", "disconnected"); put("address", addr); put("status", status) })
+                }
             }
         }
-        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-            gatt.discoverServices()
-        }
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            retries[gatt.device.address] = 0 // reached a good state
             val services = JSONArray()
             for (svc in gatt.services) {
                 val chars = JSONArray()
@@ -169,6 +209,7 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
                 put("type", "connected"); put("address", gatt.device.address)
                 put("bond", gatt.device.bondState); put("services", services)
             })
+            opComplete()
         }
         @Deprecated("Deprecated in Java")
         override fun onCharacteristicChanged(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic) {
@@ -182,6 +223,13 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
                 put("type", "writeResult"); put("address", gatt.device.address)
                 put("char", ch.uuid.toString()); put("status", status)
             })
+            opComplete()
+        }
+        override fun onDescriptorWrite(gatt: BluetoothGatt, desc: BluetoothGattDescriptor, status: Int) {
+            event(JSONObject().apply {
+                put("type", "notifyReady"); put("address", gatt.device.address); put("status", status)
+            })
+            opComplete()
         }
         @Deprecated("Deprecated in Java")
         override fun onCharacteristicRead(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
@@ -189,6 +237,7 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
                 put("type", "read"); put("char", ch.uuid.toString())
                 put("hex", bytesToHex(ch.value ?: ByteArray(0)))
             })
+            opComplete()
         }
     }
 
@@ -197,27 +246,6 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
             put("type", "notify"); put("address", gatt.device.address)
             put("char", ch.uuid.toString()); put("hex", bytesToHex(value ?: ByteArray(0)))
         })
-    }
-
-    private val bondReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context?, intent: Intent?) {
-            if (intent?.action != BluetoothDevice.ACTION_BOND_STATE_CHANGED) return
-            val dev = if (Build.VERSION.SDK_INT >= 33)
-                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-            else @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-            val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1)
-            val s = when (state) {
-                BluetoothDevice.BOND_BONDED -> "bonded"
-                BluetoothDevice.BOND_BONDING -> "bonding"
-                BluetoothDevice.BOND_NONE -> "none"
-                else -> "unknown"
-            }
-            event(JSONObject().apply { put("type", "bond"); put("address", dev?.address ?: ""); put("state", s) })
-        }
-    }
-
-    init {
-        ctx.registerReceiver(bondReceiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
     }
 
     // ---------------- helpers ----------------
@@ -234,7 +262,7 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
     private fun bytesToHex(b: ByteArray): String = b.joinToString("") { "%02x".format(it) }
 
     fun cleanup() {
-        try { ctx.unregisterReceiver(bondReceiver) } catch (_: Exception) {}
+        clearQueue()
         gatts.values.forEach { it.close() }
         gatts.clear()
     }

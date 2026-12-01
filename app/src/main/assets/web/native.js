@@ -66,7 +66,9 @@ class NativeDevice {
       const onConn=o=>{ if(o.address!==this.address)return;
         this.connected=true; this.bond=({10:'none',11:'bonding',12:'bonded'}[o.bond]||o.bond);
         this.gatt=o.services; clearTimeout(to);
+        // Benachrichtigungen aktivieren, dann Linse grün schalten (Queue serialisiert das).
         NikoNative.enableNotify(this.address, PROTO.notify);
+        this.ledGreen();
         res(this);
       };
       on('connected',onConn);
@@ -74,7 +76,9 @@ class NativeDevice {
     });
   }
   send(type,payload=[]){ NikoNative.write(this.address, PROTO.write, hex(buildTelegram(type,payload))); }
-  disconnect(){ try{NikoNative.disconnect(this.address);}catch(e){} this.connected=false; }
+  ledGreen(){ this.send(TG.LEDCommand,[2,1]); }   // ledColour=2 (Grün), ledCommand=1 (An)
+  ledOff(){ this.send(TG.LEDCommand,[2,0]); }
+  disconnect(){ try{this.ledOff();}catch(e){} try{NikoNative.disconnect(this.address);}catch(e){} this.connected=false; }
 }
 
 /* ---- URC-Gerät ---- */
