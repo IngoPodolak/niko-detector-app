@@ -17,7 +17,14 @@ const TG = {Login:16,LoginReply:17,FactoryReset:261,FactoryResetReply:262,
   GetActorSwVersion:299,GetSensorErrorState:315,GetSensorErrorStateReply:316,
   GetDLCDaylightAtDesk:328,GetDLCDaylightAtDeskReply:329,
   GetHWRevision:538,GetHWRevisionReply:539,ActorBootStateRequest:23,
-  CheckPinCode:305,RestartDetector:1555,RestartDetectorReply:1556};
+  CheckPinCode:305,RestartDetector:1555,RestartDetectorReply:1556,
+  DaliCommissioning:1024,DaliAutoScan:1025,DaliAssignDeviceToZone:1026,
+  DaliZoneControl:1030,DaliQueryControlGear:1033,DaliAutoScanReply:1059,
+  DaliZoneControlReply:1064,DaliStatusResult:1057,
+  DaliGetZoneAssignmentCount:1088,DaliGetZoneAssignmentCountReply:1089};
+// DALI-Steuerbefehle (DaliControlCommand)
+const DALI={OFF:0,ON:1,UP:2,DOWN:3,IDENTIFY:4,DIRECT:5};
+const le32=v=>[v&0xFF,(v>>8)&0xFF,(v>>16)&0xFF,(v>>24)&0xFF];
 const LOGIN_VALUE=285; // LoginModel.loginValue (ushort) – fest in der Original-App
 const TG_NAME = Object.fromEntries(Object.entries(TG).map(([k,v])=>[v,k]));
 
@@ -144,6 +151,13 @@ class NativeDevice {
     .then(p=>p?((p.payload[1]|(p.payload[2]<<8))>>>0):null); }
   // Manuell schalten: SetRelay{Relay, Output}
   setRelay(relay,output){ this.send(TG.SetRelay,[relay&0xFF, output&0xFF]); }
+  // ---- DALI ----
+  daliReadZones(){ return this.request(TG.DaliGetZoneAssignmentCount,[],TG.DaliGetZoneAssignmentCountReply,2500); }
+  daliScan(on){ this.send(TG.DaliAutoScan,[on?1:0]); }                 // Auto-Scan/Adressierung an/aus
+  // DaliZoneControl{Zone(i4), Command(i4), DirectLevel(u1)}
+  daliZone(zone,cmd,level){ this.send(TG.DaliZoneControl, le32(zone).concat(le32(cmd)).concat([level&0xFF])); }
+  // DaliAssignDeviceToZone{ShortAddress(u1), Zone(u1), MultiZone(u1)}
+  daliAssign(short,zone,multi){ this.send(TG.DaliAssignDeviceToZone,[short&0xFF, zone&0xFF, multi?1:0]); }
   ledGreen(){ this.send(TG.LEDPing,[2,1]); }   // LEDPing: ledColour=2 (Grün), ledCommand=1 (An)
   ledOff(){ this.send(TG.LEDPing,[2,0]); }      // Grün aus
   // Ausblinken zum Identifizieren: LED mehrfach aus/an, danach wieder grün

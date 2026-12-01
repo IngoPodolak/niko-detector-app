@@ -178,6 +178,8 @@ async function selectDevice(d){
   state.selAddr=d.address; state.selState='connecting'; renderScan();
   const dev=new NativeDevice(d.address, d.type||('Melder '+d.address.slice(-5)));
   dev.pn=d.pn; dev.channels = (d.pn && is2ch(d.pn))?2:1;
+  const ent=(d.pn && typeof DETECTORS!=='undefined')?DETECTORS.find(x=>x.name===d.pn):null;
+  dev.fam = ent?ent.fam:null; dev.isDali = !!(dev.fam && /dali/i.test(dev.fam));
   try{
     await dev.connect();            // verbindet + Linse grün (LEDCommand) über die Queue
     state.pending=dev; state.selState='lit'; renderScan();
@@ -211,6 +213,8 @@ on('notify',o=>{ const d=state.dev; if(!d||o.address!==d.address)return;
     else if(p.type===268){ d.userCfg=p.payload.slice(); }   // UserConfig (Rohdaten)
     else if(p.type===266){ d.profile=p.payload.slice(); }   // SensorProfile (Rohdaten)
     else if(p.type===329){ d.lux=(p.payload[1]|(p.payload[2]<<8))>>>0; } // gemessene Helligkeit
+    else if(p.type===1089){ d.daliZones=p.payload.slice(0,6); }         // Zonen-Belegung (Zone1..5, MUZ)
+    else if(p.type===1057){ d.daliStatus=p.payload[0]; }                // DaliStatusResult
     else if(p.type===539){ d.hw=hex(p.payload); }           // HW-Revision
   }
   if($('#s-detector').classList.contains('on')) screenDetector();
@@ -230,7 +234,7 @@ on('disconnected',o=>{
 /* =================== Melder (Kanäle | Taster | Feinabstimmung | Info) =================== */
 function screenDetector(){
   const d=state.dev; const s=$('#s-detector'); s.innerHTML='';
-  const tabs=['Kanäle','Taster','Feinabstimmung','Info'];
+  const tabs = d.isDali ? ['Kanäle','Taster','DALI','Info'] : ['Kanäle','Taster','Feinabstimmung','Info'];
   s.appendChild(topBar(d.name,{x:()=>{d.disconnect();backToScan();},tabs,activeTab:state.tab,
     onTab:i=>{state.tab=i; state.chan=null; screenDetector();}}));
   const b=el('div','body');
@@ -261,9 +265,9 @@ function screenDetector(){
   } else if(state.tab===1){     // Taster
     b.appendChild(el('div','sub2','Tastereinstellungen des Melders'));
     b.appendChild(el('div','hint','Die Tasterkonfiguration wird angezeigt, sobald der Melder sie meldet. (Wird gerade kalibriert.)'));
-  } else if(state.tab===2){     // Feinabstimmung
-    b.appendChild(el('div','sub2','Feinabstimmung des Melders'));
-    buildFine(b,d,1);
+  } else if(state.tab===2){     // Feinabstimmung ODER DALI
+    if(d.isDali){ buildDali(b,d); }
+    else { b.appendChild(el('div','sub2','Feinabstimmung des Melders')); buildFine(b,d,1); }
   } else {                      // Info / Diagnose
     const mk=(n,v)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${n}</div></div><div class="val">${v||'—'}</div>`; return c; };
     b.appendChild(mk('Produkt', d.pn||'—'));
@@ -375,6 +379,44 @@ function buildFine(b,d,ch){
 }
 function sendCfg(d){ if(!d.userCfg)return; d.send(TG.SetUserConfig, d.userCfg.slice());
   toast('Einstellung gespeichert'); setTimeout(()=>d.request(TG.GetUserConfig,[],TG.GetUserConfigReply,2500).then(()=>{ if($('#s-detector').classList.contains('on'))screenDetector(); }),400); }
+
+/* =================== DALI (nur DALI-2 Melder) =================== */
+function buildDali(b,d){
+  b.appendChild(el('div','sub2','DALI-Zonen & Leuchten ('+(d.fam||'DALI')+')'));
+
+  // Zonen-Belegung
+  const zbox=el('div'); b.appendChild(zbox);
+  const renderZones=()=>{ zbox.innerHTML='';
+    if(d.daliZones){ const names=['Zone 1','Zone 2','Zone 3','Zone 4','Zone 5','Multizone'];
+      names.forEach((nm,i)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${nm}</div></div><div class="val">${d.daliZones[i]||0} Leuchten</div>`; zbox.appendChild(c); });
+    } else { zbox.appendChild(el('div','hint','Zonen-Belegung noch nicht gelesen.')); } };
+  renderZones();
+  const rd=el('button','done','Zonen-Belegung lesen'); rd.onclick=()=>{ toast('Lese …'); d.daliReadZones().then(()=>renderZones()); };
+  b.appendChild(rd);
+
+  // Zonen steuern (Test)
+  b.appendChild(el('div','grp','Zone steuern (Test)'));
+  for(let z=1;z<=5;z++){
+    const c=el('div','card'); c.innerHTML=`<div class="gr"><div class="nm">Zone ${z}</div></div>`;
+    const wrap=el('div','rowwrap'); wrap.style.gap='6px';
+    const on=el('button','pilly','Ein'); on.onclick=(j=>()=>{d.daliZone(j,0+1,0);toast('Zone '+j+' ein');})(z); // DALI_ON=1
+    const off=el('button','pilly','Aus'); off.style.background='#eee'; off.onclick=(j=>()=>{d.daliZone(j,0,0);toast('Zone '+j+' aus');})(z); // DALI_OFF=0
+    const id=el('button','pilly','Blinken'); id.style.background='#eee'; id.onclick=(j=>()=>{d.daliZone(j,4,0);toast('Zone '+j+' identifizieren');})(z); // DALI_IDENTIFY=4
+    wrap.appendChild(on); wrap.appendChild(off); wrap.appendChild(id); c.appendChild(wrap); b.appendChild(c);
+  }
+
+  // Bus-Scan + Leuchte zuweisen
+  b.appendChild(el('div','grp','Inbetriebnahme (Test)'));
+  b.appendChild(dangerBtn('DALI-Bus scannen / adressieren','Scan starten?',()=>{ d.daliScan(1); toast('DALI-Scan gestartet'); }));
+  const asg=el('div','card col'); asg.innerHTML='<div class="nm">Leuchte einer Zone zuweisen</div><div class="meta" style="margin-top:4px">Kurzadresse (0–63) und Zone (1–5).</div>';
+  const sa=document.createElement('input'); sa.type='number'; sa.placeholder='Kurzadresse'; sa.style.cssText='border:1.5px solid #e3e3e3;border-radius:10px;padding:9px;font-size:13px;width:100%;margin-top:8px';
+  const zn=document.createElement('input'); zn.type='number'; zn.placeholder='Zone (1-5)'; zn.style.cssText=sa.style.cssText;
+  asg.appendChild(sa); asg.appendChild(zn);
+  const ab=el('button','btnline','Zuweisen'); ab.onclick=()=>{ const s=parseInt(sa.value),z=parseInt(zn.value); if(isNaN(s)||isNaN(z)){toast('Bitte Adresse und Zone');return;} d.daliAssign(s,z,false); toast('Zugewiesen: '+s+' → Zone '+z); };
+  asg.appendChild(ab); b.appendChild(asg);
+
+  b.appendChild(el('div','hint','Erster DALI-Entwurf aus dem Protokoll. Bitte vorsichtig an deinem DALI-2-Melder testen – Zonen-Steuerung und Zuweisung wirken auf echte Leuchten. Antworten stehen im Diagnose-Log (Info-Tab). Werte justiere ich per „Neu laden" nach.'));
+}
 
 /* Zweistufiger „Gefahr"-Button (ohne Browser-Dialog) */
 function dangerBtn(label,confirmLabel,fn){
