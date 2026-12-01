@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.NikoDetector" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:statusBarColor">#f1f1f2</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#f1f1f2</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>

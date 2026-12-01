@@ -1,0 +1,181 @@
+/* ============ Niko Detector+ · native App-UI ============ */
+const IC = {
+  det:'<svg viewBox="0 0 30 30"><path d="M3 20h24M6 20a9 9 0 0 1 18 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="15" cy="20" r="3.3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+  remote:'<svg viewBox="0 0 30 30"><rect x="9" y="4" width="12" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15 22v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="15" cy="9" r="2" fill="currentColor"/></svg>',
+  flask:'<svg viewBox="0 0 30 30"><path d="M12 4v8l-5 10a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-5-10V4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 4h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  dl:'<svg viewBox="0 0 30 30"><path d="M15 5v12M11 13l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 20v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  bulb:'<svg viewBox="0 0 30 30"><path d="M15 5a7 7 0 0 1 4 12c-1 1-1 2-1 3h-6c0-1 0-2-1-3a7 7 0 0 1 4-12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 24h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  moon:'<svg viewBox="0 0 30 30"><path d="M20 16a7 7 0 1 1-6-9 5.5 5.5 0 0 0 6 9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+  auto:'<svg viewBox="0 0 30 30"><path d="M8 20a9 9 0 1 1 14 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M15 15l5-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  test:'<svg viewBox="0 0 30 30"><rect x="7" y="4" width="16" height="22" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M11 10h8M11 15h8M11 20h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  gear:'<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15 4v3M15 23v3M4 15h3M23 15h3M7 7l2 2M21 21l2 2M23 7l-2 2M9 21l-2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  gauge:'<svg viewBox="0 0 30 30"><path d="M6 20a9 9 0 1 1 18 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M15 20l5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+};
+const $ = s => document.querySelector(s);
+const el = (t,c,h) => { const e=document.createElement(t); if(c)e.className=c; if(h!=null)e.innerHTML=h; return e; };
+const NIKO_OUI = '10:b9:f7';
+
+const state = { mode:null, dev:null, scan:{}, demo:null, tab:0 };
+
+function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2400); }
+function nav(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on')); $('#'+id).classList.add('on'); window.scrollTo(0,0); }
+
+function topBar(title,{x,sub,tabs,activeTab,onTab}={}){
+  const w=el('div','top'); const tb=el('div','topbar');
+  if(x){ const b=el('button','x','✕'); b.onclick=x; tb.appendChild(b); const h=el('div','h1',title); h.style.margin='0'; tb.appendChild(h); }
+  else { const bg=el('div','burger','<i></i><i></i><i></i>'); bg.onclick=()=>{nav('s-start');}; tb.appendChild(bg); }
+  w.appendChild(tb);
+  if(!x) w.appendChild(el('div','h1',title));
+  if(tabs){ const tr=el('div','tabs'); tabs.forEach((t,i)=>{ const b=el('button','tab'+(i===activeTab?' on':''),t); b.onclick=()=>onTab(i); tr.appendChild(b); }); w.appendChild(tr); }
+  if(sub) w.appendChild(el('div','sub',sub));
+  return w;
+}
+function row(icon,name,meta,right,onclick,sel){
+  const c=el('div','card'+(sel?' sel':'')+(onclick?'':' flat'));
+  c.innerHTML=`<div class="ico">${icon}</div><div class="gr"><div class="nm">${name}</div>${meta?`<div class="meta">${meta}</div>`:''}</div>`;
+  if(right) c.appendChild(typeof right==='string'?el('div','chev',right):right);
+  if(onclick) c.onclick=onclick;
+  return c;
+}
+
+/* =================== Start =================== */
+function screenStart(){
+  const s=$('#s-start'); s.innerHTML='';
+  s.appendChild(topBar('Niko Detector+',{sub:'Wähle deine Verbindungsart'}));
+  const b=el('div','body');
+  b.appendChild(row(IC.det,'Bluetooth®-Melder','P40 · M40 · P4x · koppeln &amp; konfigurieren','›',()=>startScan('det')));
+  b.appendChild(row(IC.remote,'Universal RC Sender','SG360 über IR-Dongle','›',()=>startScan('urc')));
+  b.appendChild(row(IC.flask,'Demo-Modus','Ohne Gerät ausprobieren','›',()=>{screenDemoPick();nav('s-demopick');}));
+  b.appendChild(row(IC.gear,'Einstellungen &amp; Update','Version, App aktualisieren','›',()=>{screenUpdate();nav('s-update');}));
+  if(!NATIVE){ const w=el('div','banner r'); w.style.marginTop='8px'; w.innerHTML='⚠︎ Native Bluetooth-Bridge nicht verfügbar (läuft diese Seite außerhalb der App?). Demo funktioniert trotzdem.'; b.appendChild(w); }
+  s.appendChild(b);
+}
+
+/* =================== Scan =================== */
+function startScan(mode){
+  state.mode=mode; state.scan={};
+  const s=$('#s-scan'); s.innerHTML='';
+  s.appendChild(topBar(mode==='urc'?'Sender suchen':'Melder suchen',{x:()=>{stopScan();nav('s-start');},sub:'Suche läuft … Gerät in der Nähe einschalten'}));
+  const b=el('div','body'); b.id='scanbody'; s.appendChild(b);
+  nav('s-scan');
+  renderScan();
+  if(NATIVE){ try{NikoNative.startScan();}catch(e){toast('Scan-Fehler: '+e);} }
+  else { // Demo-Fallback: Fake-Geräte
+    setTimeout(()=>{ nikoEvent({type:'scan',address:'10:B9:F7:11:C8:CE',name:'',rssi:-62,uuids:[]}); nikoEvent({type:'scan',address:'10:B9:F7:0F:57:3E',name:'',rssi:-74,uuids:[]}); },600);
+  }
+}
+function stopScan(){ if(NATIVE){ try{NikoNative.stopScan();}catch(e){} } }
+on('scan',o=>{
+  if(!$('#s-scan').classList.contains('on'))return;
+  const niko = (o.address||'').toLowerCase().startsWith(NIKO_OUI) || (o.uuids||[]).includes(PROTO.svc) || (o.uuids||[]).includes(PROTO.urcSvc);
+  if(state.mode==='urc'){ if(!(o.uuids||[]).includes(PROTO.urcSvc) && !/rc|urc|universal/i.test(o.name||'')) { if(!niko) {/*keep*/} } }
+  state.scan[o.address]={address:o.address,name:o.name,rssi:o.rssi,niko};
+  renderScan();
+});
+function renderScan(){
+  const b=$('#scanbody'); if(!b)return; b.innerHTML='';
+  const list=Object.values(state.scan).sort((a,c)=>(a.niko!==c.niko?(a.niko?-1:1):(c.rssi-a.rssi)));
+  if(!list.length){ b.appendChild(el('div','center','<div class="spin"></div>')); b.appendChild(el('div','hint','Noch nichts gefunden – Melder kurz stromlos/wieder an schalten.')); return; }
+  list.forEach(d=>{
+    const nm=d.name||'Unbekannt';
+    const meta=`${d.address} · ${d.rssi} dBm`;
+    const pill=el('button','pilly','Verbinden'); pill.onclick=()=>connectDevice(d);
+    b.appendChild(row(IC.det, nm+(d.niko?' · Niko':''), meta, pill, null, d.niko));
+  });
+}
+
+/* =================== Verbinden =================== */
+async function connectDevice(d){
+  stopScan();
+  nav('s-connecting'); $('#s-connecting .nm').textContent=d.name||d.address;
+  try{
+    if(state.mode==='urc'){
+      const u=new NativeUrc(d.address,d.name); await u.connect(); state.urc=u;
+      screenUrcPick(); nav('s-urcpick'); toast('Sender verbunden');
+    } else {
+      const dev=new NativeDevice(d.address,d.name||('Melder '+d.address.slice(-5)));
+      await dev.connect(); state.dev=dev; state.tab=0;
+      // Begrüßungssequenz lesen
+      [TG.GetSensorProfile,TG.GetSensorSwVersion,TG.GetSensorErrorState].forEach((t,i)=>setTimeout(()=>dev.send(t),400+i*400));
+      screenDetector(); nav('s-detector');
+      toast('Verbunden · '+dev.bond);
+    }
+  }catch(e){ toast('Fehlgeschlagen: '+(e.message||e)); nav('s-start'); }
+}
+
+/* Notify/Bond/Disconnect global */
+on('notify',o=>{ const d=state.dev; if(!d||o.address!==d.address)return;
+  const bytes=unhex(o.hex); d.frames.unshift(o.hex); if(d.frames.length>30)d.frames.pop();
+  const p=parseTelegram(bytes);
+  if(p){ if(p.name==='GetSensorSwVersionReply'||p.type===298){ d.sw=String.fromCharCode(...p.payload.filter(x=>x)).trim()||hex(p.payload); }
+    if(p.name==='GetSensorErrorStateReply'||p.type===316){ d.live.error=hex(p.payload); } }
+  if($('#s-detector').classList.contains('on')) screenDetector();
+});
+on('bond',o=>{ const d=state.dev; if(d&&o.address===d.address){ d.bond=o.state; if($('#s-detector').classList.contains('on'))screenDetector(); if(o.state==='bonded')toast('Gekoppelt ✓'); } });
+on('disconnected',o=>{ const d=state.dev; if(d&&o.address===d.address){ d.connected=false; if($('#s-detector').classList.contains('on'))screenDetector(); } });
+
+/* =================== Melder =================== */
+function screenDetector(){
+  const d=state.dev; const s=$('#s-detector'); s.innerHTML='';
+  const tabs=['Status','Feintuning','Diagnose'];
+  s.appendChild(topBar(d.name,{x:()=>{d.disconnect();nav('s-start');},tabs,activeTab:state.tab,onTab:i=>{state.tab=i;screenDetector();}}));
+  const b=el('div','body');
+  const bond = d.bond==='bonded'?'<span class="tag g">gekoppelt</span>':(d.bond==='bonding'?'<span class="tag">koppelt…</span>':'<span class="tag r">nicht gekoppelt</span>');
+  b.appendChild(el('div','banner'+(d.connected?' g':' r'), (d.connected?'Verbunden ':'Getrennt ')+bond));
+  if(state.tab===0){
+    const mk=(n,v)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${n}</div></div><div class="val">${v||'—'}</div>`; return c; };
+    b.appendChild(mk('Firmware', d.sw));
+    b.appendChild(mk('Fehlerstatus', d.live.error));
+    b.appendChild(mk('Empfangene Telegramme', d.frames.length));
+    const rd=el('button','btnline','Erneut auslesen'); rd.onclick=()=>{ d.send(TG.GetSensorSwVersion); d.send(TG.GetSensorErrorState); toast('Abfrage gesendet'); };
+    b.appendChild(rd);
+    if(!d.frames.length) b.appendChild(el('div','hint','Noch keine Antwort. Koppeln muss am Melder ggf. bestätigt werden; ansonsten wird die Antwort hier angezeigt, sobald sie kommt.'));
+  } else if(state.tab===1){
+    buildFine(b,d);
+  } else {
+    b.appendChild(el('div','grp','Gesendet/Empfangen (Diagnose)'));
+    const log=el('div','log', d.frames.length?d.frames.join('\n'):'(noch keine Telegramme)');
+    b.appendChild(log);
+    const grp=el('div','grp','Test-Befehle'); b.appendChild(grp);
+    [['Firmware lesen',TG.GetSensorSwVersion],['Profil lesen',TG.GetSensorProfile],['Status lesen',TG.GetSensorErrorState],['Boot-Status',TG.ActorBootStateRequest],['HW-Revision',TG.GetHWRevision]].forEach(([n,t])=>{
+      const btn=el('button','pilly','Senden'); btn.onclick=()=>{ d.send(t); toast('Gesendet: '+n); };
+      b.appendChild(row(IC.gauge,n,'Telegramm '+t,btn));
+    });
+  }
+  s.appendChild(b);
+}
+const LUX=[20,50,100,150,200,300,400,500,750,1000,1500,2000,'∞'];
+const DUR=[['0 s',0],['15 s',15],['30 s',30],['1 min',60],['2 min',120],['5 min',300],['10 min',600],['15 min',900],['30 min',1800],['1 h',3600],['2 h',7200]];
+const SENS=['Aus','Min','Niedrig','Hoch','Max'];
+function slider(title,val,min,max,fmt,lo,hi,onchange){
+  const c=el('div','card col'); c.innerHTML=`<div class="rowwrap"><div class="nm">${title}</div><div class="val">${fmt(val)}</div></div>`;
+  const sl=el('div','slider'); const inp=document.createElement('input'); inp.type='range'; inp.min=min; inp.max=max; inp.step=1; inp.value=val;
+  inp.oninput=()=>{ c.querySelector('.val').textContent=fmt(+inp.value); };
+  inp.onchange=()=>onchange(+inp.value);
+  sl.appendChild(inp); c.appendChild(sl); c.appendChild(el('div','rng',`<span>${lo}</span><span>${hi}</span>`));
+  return c;
+}
+function buildFine(b,d){
+  d.cfg.lux=d.cfg.lux??5; d.cfg.time=d.cfg.time??6; d.cfg.sens=d.cfg.sens??3;
+  b.appendChild(slider('Luxwert',d.cfg.lux,0,LUX.length-1,i=>LUX[i]+(LUX[i]==='∞'?'':' lx'),'20 lx','2000 · ∞',i=>{d.cfg.lux=i; writeCfg(d);}));
+  b.appendChild(slider('Nachlaufzeit',d.cfg.time,0,DUR.length-1,i=>DUR[i][0],'0 s','2 h',i=>{d.cfg.time=i; writeCfg(d);}));
+  b.appendChild(slider('Empfindlichkeit',d.cfg.sens,0,4,i=>SENS[i],'Aus','Max',i=>{d.cfg.sens=i; writeCfg(d);}));
+  b.appendChild(el('div','hint','§ Schreiben geht über den gekoppelten Kanal. Das genaue UserConfig-Format wird gerade kalibriert; bis dahin werden die Werte als Testtelegramm gesendet.'));
+}
+function writeCfg(d){
+  // vorläufiges SetUserConfig-Testtelegramm (Payload-Format in Kalibrierung)
+  const lux = LUX[d.cfg.lux]==='∞'?65535:LUX[d.cfg.lux];
+  const t = DUR[d.cfg.time][1];
+  const payload=[lux&0xFF,(lux>>8)&0xFF, t&0xFF,(t>>8)&0xFF, d.cfg.sens];
+  d.send(TG.SetUserConfig,payload); toast('Konfiguration gesendet');
+}
+
+/* =================== Boot =================== */
+function initScreens(){
+  const ids=['s-start','s-scan','s-connecting','s-detector','s-demopick','s-democfg','s-urcpick','s-urcctl','s-update'];
+  const app=$('#app'); ids.forEach(id=>{ const d=el('div','screen'+(id==='s-start'?' on':'')); d.id=id; app.appendChild(d); });
+  $('#s-connecting').innerHTML='<div class="body" style="justify-content:center;align-items:center;gap:16px;padding-bottom:120px"><div class="spin"></div><div class="nm">Verbinde &amp; koppele …</div><div class="hint">Am Melder ggf. Kopplung bestätigen</div></div>';
+}
+window.nikoBack = function(){ if($('#s-start').classList.contains('on'))return false; if(state.dev)state.dev.disconnect(); nav('s-start'); return true; };
+
+window.addEventListener('DOMContentLoaded',()=>{ initScreens(); screenStart(); });

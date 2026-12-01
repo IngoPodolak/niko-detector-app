@@ -1,0 +1,84 @@
+/* ============ Native-Bridge + Protokoll ============ */
+const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
+
+/* ---- Protokoll (exakt wie Niko detector tool) ---- */
+const PROTO = {
+  svc:'0003cdd0-0000-1000-8000-00805f9b0131',
+  notify:'0003cdd1-0000-1000-8000-00805f9b0131',
+  write:'0003cdd2-0000-1000-8000-00805f9b0131',
+  urcSvc:'0000ad00-0200-11e4-984a-0002a5d5c51b',
+  urcRc3:'0000ad06-0200-11e4-984a-0002a5d5c51b',
+};
+const TG = {GetSensorProfile:265,GetUserConfig:267,SetUserConfig:269,GetSensorSwVersion:297,
+  GetActorSwVersion:299,GetSensorErrorState:315,GetHWRevision:538,ActorBootStateRequest:23,
+  FactoryReset:261,LEDCommand:518,RestartDetector:1555,CheckPinCode:305};
+const TG_NAME = Object.fromEntries(Object.entries(TG).map(([k,v])=>[v,k]));
+
+function crc16(bytes){ // init 0x8005, CCITT, MSB-first (BlePacketExtensions.ComputeCrc)
+  let crc=0x8005;
+  for(const b of bytes){ let x=((crc>>8)^b)&0xFF; x^=x>>4; crc=((crc<<8)^(x<<12)^(x<<5)^x)&0xFFFF; }
+  return crc&0xFFFF;
+}
+// Frame = [Ver:1][Type:2 LE][Length:2 LE][CRC16:2 LE][Payload]; Length = 7+payload; CRC over first 5 bytes.
+function buildTelegram(type,payload=[]){
+  const len=7+payload.length;
+  const pre=[1, type&0xFF,(type>>8)&0xFF, len&0xFF,(len>>8)&0xFF];
+  const c=crc16(pre);
+  return pre.concat([c&0xFF,(c>>8)&0xFF]).concat(payload);
+}
+function parseTelegram(bytes){
+  if(bytes.length<7)return null;
+  const type=bytes[1]|(bytes[2]<<8), len=bytes[3]|(bytes[4]<<8);
+  const payload=bytes.slice(7, len>=7?len:undefined);
+  return {type, name:TG_NAME[type]||('0x'+type.toString(16)), len, payload};
+}
+const hex = a => Array.from(a).map(b=>b.toString(16).padStart(2,'0')).join('');
+const unhex = h => { const o=[]; for(let i=0;i<h.length;i+=2)o.push(parseInt(h.substr(i,2),16)); return o; };
+
+/* ---- Native-Event-Bus ---- */
+const bus = {}; // type -> [handlers]
+function on(type,fn){ (bus[type]=bus[type]||[]).push(fn); }
+window.nikoEvent = function(o){ (bus[o.type]||[]).forEach(fn=>{try{fn(o);}catch(e){console.error(e);}}); };
+
+/* ---- NativeBleDevice: ein Melder ---- */
+class NativeDevice {
+  constructor(address,name){ this.address=address; this.name=name||address; this.cfg={}; this.live={};
+    this.frames=[]; this.sw=null; this.bond='?'; this.gatt=[]; this.connected=false; this._awaiting={}; }
+  connect(){
+    return new Promise((res,rej)=>{
+      const to=setTimeout(()=>rej(new Error('Zeitüberschreitung')),20000);
+      const onConn=o=>{ if(o.address!==this.address)return;
+        this.connected=true; this.bond=({10:'none',11:'bonding',12:'bonded'}[o.bond]||o.bond);
+        this.gatt=o.services; clearTimeout(to);
+        NikoNative.enableNotify(this.address, PROTO.notify);
+        res(this);
+      };
+      on('connected',onConn);
+      NikoNative.connect(this.address);
+      NikoNative.bond(this.address);
+    });
+  }
+  send(type,payload=[]){ NikoNative.write(this.address, PROTO.write, hex(buildTelegram(type,payload))); }
+  disconnect(){ try{NikoNative.disconnect(this.address);}catch(e){} this.connected=false; }
+}
+
+/* ---- URC-Gerät ---- */
+// Command enum -> RC3-Code (CommandValues, Standard-Produkt). WriteRc3Tx: BE(code<<12)+rep(10).
+const URC_CODE = {0:1,1:0,2:5,3:2,4:6,5:7,6:3,7:8,8:9,9:10,10:11,11:12,13:13,15:4,19:1,20:1,33:6,34:6,37:0};
+class NativeUrc {
+  constructor(address,name){ this.address=address; this.name=name||address; this.connected=false; }
+  connect(){
+    return new Promise((res,rej)=>{
+      const to=setTimeout(()=>rej(new Error('Zeitüberschreitung')),20000);
+      on('connected',o=>{ if(o.address!==this.address)return; this.connected=true; clearTimeout(to); res(this); });
+      NikoNative.connect(this.address);
+    });
+  }
+  sendCommand(cmd){
+    const code=(URC_CODE[cmd]!=null?URC_CODE[cmd]:cmd);
+    const data=(code<<12)&0xFFFF;
+    const bytes=[(data>>8)&0xFF, data&0xFF, 10]; // Big-Endian + Repetition 10
+    NikoNative.write(this.address, PROTO.urcRc3, hex(bytes));
+  }
+  disconnect(){ try{NikoNative.disconnect(this.address);}catch(e){} }
+}
