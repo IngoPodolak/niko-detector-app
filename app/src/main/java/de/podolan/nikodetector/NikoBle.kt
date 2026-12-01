@@ -108,6 +108,11 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
 
     private fun openGatt(address: String) {
         val dev = adapter?.getRemoteDevice(address) ?: return
+        // Eventuell noch offene alte Verbindung sauber schließen (Melder erlaubt nur eine).
+        gatts.remove(address)?.let {
+            try { it.disconnect() } catch (_: Exception) {}
+            try { it.close() } catch (_: Exception) {}
+        }
         clearQueue()
         val gatt = if (Build.VERSION.SDK_INT >= 23)
             dev.connectGatt(ctx, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
