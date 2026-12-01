@@ -155,6 +155,20 @@ class NativeDevice {
   }
 }
 
+/* ---- Cloud-Request-Helfer (NikoCloud → Promise) ---- */
+let _cloudSeq=0; const _cloudPending={};
+on('cloudResult',o=>{ const p=_cloudPending[o.id]; if(p){ delete _cloudPending[o.id]; p(o); } });
+function cloudRequest(method,path,body,wantFile){
+  return new Promise(res=>{
+    if(!window.NikoCloud||!NikoCloud.request){ res(null); return; }
+    const id='c'+(++_cloudSeq); _cloudPending[id]=res;
+    try{ NikoCloud.request(id,method,path, body?JSON.stringify(body):null, !!wantFile); }
+    catch(e){ delete _cloudPending[id]; res(null); return; }
+    setTimeout(()=>{ if(_cloudPending[id]){ delete _cloudPending[id]; res({status:-1,error:'Zeitüberschreitung'}); } },20000);
+  });
+}
+function cloudJson(o){ if(!o||!o.body)return null; try{return JSON.parse(o.body);}catch(e){return null;} }
+
 /* ---- URC-Gerät ---- */
 // Command enum -> RC3-Code (CommandValues, Standard-Produkt). WriteRc3Tx: BE(code<<12)+rep(10).
 const URC_CODE = {0:1,1:0,2:5,3:2,4:6,5:7,6:3,7:8,8:9,9:10,10:11,11:12,13:13,15:4,19:1,20:1,33:6,34:6,37:0};

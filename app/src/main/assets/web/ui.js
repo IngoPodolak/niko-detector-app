@@ -94,7 +94,10 @@ function screenStart(){
   b.appendChild(row(IC.flask,'Demo-Modus','Ohne Gerät ausprobieren','›',()=>{screenDemoPick();nav('s-demopick');}));
   b.appendChild(row(IC.gear,'Einstellungen &amp; Update','Version, App aktualisieren','›',()=>{screenUpdate();nav('s-update');}));
   if(!loggedIn()) b.appendChild(row(IC.bulb,'Anmelden','Firmware-Download, Templates &amp; PIN-Cloud (Konto nötig)','›',()=>{screenLogin();nav('s-login');}));
-  else b.appendChild(row(IC.bulb,'Abmelden',state.account.user||'Konto','›',()=>{ modal('Abmelden','Vom Niko-Konto abmelden?','Abmelden',()=>{ saveAccount({mode:'none'}); screenStart(); }); }));
+  else {
+    b.appendChild(row(IC.dl,'Niko Cloud','Projekte, Templates &amp; Firmware-Download','›',()=>{screenCloud();nav('s-cloud');}));
+    b.appendChild(row(IC.bulb,'Abmelden',state.account.user||'Konto','›',()=>{ modal('Abmelden','Vom Niko-Konto abmelden?','Abmelden',()=>{ if(window.NikoCloud&&NikoCloud.logout)NikoCloud.logout(); saveAccount({mode:'none'}); screenStart(); }); }));
+  }
   if(!NATIVE){ const w=el('div','banner r'); w.style.marginTop='8px'; w.innerHTML='⚠︎ Native Bluetooth-Bridge nicht verfügbar (läuft diese Seite außerhalb der App?). Demo funktioniert trotzdem.'; b.appendChild(w); }
   s.appendChild(b);
 }
@@ -271,13 +274,11 @@ function screenDetector(){
 
     // ---- Messwerte & manuelles Schalten (Test) ----
     b.appendChild(el('div','grp','Messwerte & Schalten (Test)'));
-    const luxCard=el('div','card flat'); luxCard.innerHTML=`<div class="gr"><div class="nm">Gemessene Helligkeit</div></div><div class="val" id="luxval">${d.lux!=null?d.lux+' lx':'—'}</div>`;
+    const luxCard=el('div','card flat'); luxCard.innerHTML=`<div class="gr"><div class="nm">Tageslicht am Arbeitsplatz (DLC)</div></div><div class="val" id="luxval">${d.lux!=null?d.lux+' lx':'—'}</div>`;
     b.appendChild(luxCard);
-    const luxRow=el('div','rowwrap'); luxRow.style.gap='8px';
-    const rd1=el('button','pilly','Auslesen'); rd1.onclick=()=>{ d.readLux(1).then(v=>{ const e=$('#luxval'); if(e)e.textContent=(v!=null?v+' lx':'keine Antwort'); if(v!=null)toast('Helligkeit: '+v+' lx'); }); };
-    const live=el('button','btnline', d._luxLive?'Live: AN':'Live: AUS'); live.style.flex='1';
-    live.onclick=()=>{ if(d._luxTimer){clearInterval(d._luxTimer);d._luxTimer=null;d._luxLive=false;} else { d._luxLive=true; d._luxTimer=setInterval(()=>{ if(!d.connected||!$('#luxval')){clearInterval(d._luxTimer);d._luxTimer=null;return;} d.readLux(1).then(v=>{const e=$('#luxval'); if(e&&v!=null)e.textContent=v+' lx';}); },2000); } screenDetector(); };
-    luxRow.appendChild(rd1); luxRow.appendChild(live); b.appendChild(luxRow);
+    const rd1=el('button','btnline','DLC-Wert auslesen'); rd1.onclick=()=>{ d.readLux(1).then(v=>{ const e=$('#luxval'); if(e)e.textContent=(v!=null?v+' lx':'keine Antwort'); toast(v!=null?('Wert: '+v+' lx'):'keine Antwort'); }); };
+    b.appendChild(rd1);
+    b.appendChild(el('div','hint','Hinweis: Das Niko-Protokoll liefert keine roh gemessene Umgebungshelligkeit – nur diesen DLC-Regelwert (Konstantlicht). Bei einem einfachen Bewegungsmelder ist er 0, solange keine Konstantlichtregelung aktiv ist.'));
 
     const n=d.channels||1;
     for(let i=1;i<=n;i++){
@@ -378,6 +379,54 @@ function dangerBtn(label,confirmLabel,fn){
   return b;
 }
 
+/* =================== Niko Cloud (Konto) =================== */
+function screenCloud(){
+  const s=$('#s-cloud'); s.innerHTML='';
+  s.appendChild(topBar('Niko Cloud',{x:()=>nav('s-start')}));
+  const b=el('div','body'); s.appendChild(b);
+  if(!loggedIn()){ b.appendChild(el('div','hint','Bitte zuerst anmelden.')); return; }
+  b.appendChild(row(IC.bulb,'Konto', state.account.user||'', '', null, false));
+
+  // Projekte
+  b.appendChild(el('div','grp','Projekte'));
+  const projBox=el('div'); projBox.innerHTML='<div class="center"><div class="spin"></div></div>'; b.appendChild(projBox);
+  cloudRequest('GET','/api/Project/GetAll?uploadedAfter=0&includeSettings=False&includeDeleted=True').then(o=>{
+    projBox.innerHTML=''; const arr=cloudJson(o);
+    if(o&&o.status===200&&Array.isArray(arr)){
+      if(!arr.length) projBox.appendChild(el('div','hint','Keine Projekte.'));
+      arr.slice(0,25).forEach(p=>projBox.appendChild(row(IC.flask, p.name||p.Name||'Projekt', (p.detectors||p.Detectors||[]).length+' Melder', '', null,false)));
+    } else projBox.appendChild(el('div','hint','Fehler beim Laden ('+(o?o.status:'—')+').'));
+  });
+
+  // Templates
+  b.appendChild(el('div','grp','Vorlagen (Templates)'));
+  const tplBox=el('div'); tplBox.innerHTML='<div class="center"><div class="spin"></div></div>'; b.appendChild(tplBox);
+  cloudRequest('GET','/api/Template?uploadedAfter=0&includeDeleted=True').then(o=>{
+    tplBox.innerHTML=''; const arr=cloudJson(o);
+    if(o&&o.status===200&&Array.isArray(arr)){
+      if(!arr.length) tplBox.appendChild(el('div','hint','Keine Vorlagen.'));
+      arr.slice(0,25).forEach(t=>tplBox.appendChild(row(IC.gear, t.name||t.Name||'Vorlage', t.detectorType||t.DetectorType||'', '', null,false)));
+    } else tplBox.appendChild(el('div','hint','Fehler beim Laden ('+(o?o.status:'—')+').'));
+  });
+
+  // Firmware-Download
+  b.appendChild(el('div','grp','Firmware herunterladen'));
+  const fw=el('div','card col'); fw.innerHTML='<div class="nm">Firmware-Version</div><div class="meta" style="margin-top:4px">Version eingeben und die signierte Download-URL abrufen bzw. die ZIP laden.</div>';
+  const vin=document.createElement('input'); vin.type='number'; vin.value='5'; vin.style.cssText='border:1.5px solid #e3e3e3;border-radius:10px;padding:10px;font-size:14px;width:100%;margin-top:8px';
+  fw.appendChild(vin); b.appendChild(fw);
+  const fwStat=el('div','hint'); fwStat.id='fwstat'; b.appendChild(fwStat);
+  const getUrl=el('button','btnline','Download-Info abrufen'); getUrl.onclick=()=>{ fwStat.textContent='Abrufen …';
+    cloudRequest('GET','/api/firmware/download?version='+(parseInt(vin.value)||5)).then(o=>{ const j=cloudJson(o);
+      if(j&&j.url){ state.fwUrl=j.url; state.fwName=j.fileName; fwStat.innerHTML='Datei: <b>'+(j.fileName||'?')+'</b> – bereit zum Laden.'; }
+      else fwStat.textContent='Fehler ('+(o?o.status:'—')+').'; }); };
+  b.appendChild(getUrl);
+  const dl=el('button','done','Firmware-ZIP laden'); dl.onclick=()=>{ if(!state.fwUrl){toast('Erst Download-Info abrufen');return;} fwStat.textContent='Lade ZIP …';
+    cloudRequest('GET',state.fwUrl,null,true).then(o=>{ if(o&&o.file){ state.fwFileBin=o.file; fwStat.innerHTML='Geladen: <b>'+(state.fwName||'firmware.zip')+'</b> ('+Math.round((o.bytes||0)/1024)+' KB). Bereit fürs Offline-Flashen.'; toast('Firmware geladen'); }
+      else fwStat.textContent='Download fehlgeschlagen ('+(o?o.status:'—')+').'; }); };
+  b.appendChild(dl);
+  b.appendChild(el('div','hint','Die ZIP enthält die .cyad-Firmware. Der eigentliche Bootloader-Flash (Cypress-DFU) kommt als Nächstes – die Datei wird dafür vorgehalten.'));
+}
+
 /* =================== Firmware-Update (Melder) =================== */
 function screenFirmware(){
   const d=state.dev; const s=$('#s-firmware'); s.innerHTML='';
@@ -412,7 +461,7 @@ function screenFirmware(){
 function initScreens(){
   state.account=loadAccount();
   const first = state.account ? 's-start' : 's-login';
-  const ids=['s-login','s-start','s-scan','s-connecting','s-confirm','s-detector','s-firmware','s-demopick','s-democfg','s-urcpick','s-urcctl','s-update'];
+  const ids=['s-login','s-start','s-scan','s-connecting','s-confirm','s-detector','s-firmware','s-cloud','s-demopick','s-democfg','s-urcpick','s-urcctl','s-update'];
   const app=$('#app'); ids.forEach(id=>{ const d=el('div','screen'+(id===first?' on':'')); d.id=id; app.appendChild(d); });
   $('#s-connecting').innerHTML='<div class="body" style="justify-content:center;align-items:center;gap:16px;padding-bottom:120px"><div class="spin"></div><div class="nm">Mit dem Melder verbinden …</div><div class="hint">Bitte kurz warten</div></div>';
 }
