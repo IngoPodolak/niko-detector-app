@@ -184,9 +184,12 @@ function screenDetector(){
       b.appendChild(el('div','sub2','Wählen Sie einen Kanal aus, um seine Einstellungen zu ändern'));
       const n=d.channels||1;
       for(let i=1;i<=n;i++){
+        const zb=zbase(i); const have=!!d.userCfg;
+        const luxTxt=have?u16r(d.userCfg,zb+ZC.setpoint)+' lx':'…';
+        const timeTxt=have?durLabel(u16r(d.userCfg,zb+ZC.offpir)):'…';
         const c=el('div','card');
         c.innerHTML=`<div class="gr"><div class="nm">Kanal ${i}</div>`+
-          `<div class="meta">Luxwert : ${LUX[d.cfg.lux]}<br>Timer : ${DUR[d.cfg.time][0]}<br>`+
+          `<div class="meta">Luxwert : ${luxTxt}<br>Timer : ${timeTxt}<br>`+
           `Melder wird verwendet für : Wenn Bewegung erkannt wird</div></div>`;
         c.appendChild(el('div','chev','›'));
         c.onclick=(j=>()=>{state.chan=j;screenDetector();})(i);
@@ -196,14 +199,14 @@ function screenDetector(){
       const bk=el('button','btnline','‹ Zurück zu den Kanälen'); bk.onclick=()=>{state.chan=null;screenDetector();};
       b.appendChild(bk);
       b.appendChild(el('div','grp','Kanal '+state.chan));
-      buildFine(b,d);
+      buildFine(b,d,state.chan);
     }
   } else if(state.tab===1){     // Taster
     b.appendChild(el('div','sub2','Tastereinstellungen des Melders'));
     b.appendChild(el('div','hint','Die Tasterkonfiguration wird angezeigt, sobald der Melder sie meldet. (Wird gerade kalibriert.)'));
   } else if(state.tab===2){     // Feinabstimmung
     b.appendChild(el('div','sub2','Feinabstimmung des Melders'));
-    buildFine(b,d);
+    buildFine(b,d,1);
   } else {                      // Info / Diagnose
     const mk=(n,v)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${n}</div></div><div class="val">${v||'—'}</div>`; return c; };
     b.appendChild(mk('Produkt', d.pn||'—'));
@@ -213,8 +216,15 @@ function screenDetector(){
     b.appendChild(mk('Fehlerstatus', d.live.error));
     b.appendChild(mk('Empfangene Telegramme', d.frames.length));
 
-    const rd=el('button','done','Alle Werte auslesen (nacheinander)'); rd.onclick=()=>{ toast('Lese aus …'); d.readAll(); };
+    const rd=el('button','done','Alle Werte auslesen'); rd.onclick=()=>{ toast('Lese aus …');
+      d.readAll().then(()=>{ if($('#s-detector').classList.contains('on'))screenDetector(); }); };
     b.appendChild(rd);
+
+    b.appendChild(el('div','grp','Aktionen'));
+    b.appendChild(dangerBtn('Melder neu starten','Neustart bestätigen',()=>{ d.send(TG.RestartDetector); toast('Neustart gesendet'); }));
+    b.appendChild(dangerBtn('Auf Werkseinstellung zurücksetzen','Wirklich zurücksetzen?',()=>{ d.send(TG.FactoryReset,[5]); toast('Zurücksetzen gesendet'); }));
+    const fw=el('button','btnline','Firmware-Update (Melder) …'); fw.onclick=()=>{ screenFirmware(); nav('s-firmware'); };
+    b.appendChild(fw);
 
     b.appendChild(el('div','grp','Test-Befehle (Antworten unten im Log)'));
     const cmds=[
@@ -241,9 +251,22 @@ function screenDetector(){
   const fab=el('button','fab',IC.gear); fab.onclick=()=>{ state.tab=2; state.chan=null; screenDetector(); };
   s.appendChild(fab);
 }
+/* ---- UserConfig-Dekodierung (aus dem Original-Bytecode verifiziert) ----
+ * Payload-Aufbau: 25 Byte System-Header, dann 5 Zonen à 27 Byte.
+ *  System: [0]Version [1]ConfigState [2]NetId [3..5]Func0/1/2 [6..7]Reserved
+ *          [8..10]PIR-Empfindlichkeit A/B/C [11..24]Timer T_SP..T_STDBY (u16)
+ *  Zone n (Offset 25+(n-1)*27): +3 T_OFFPIR_DELAY(u16, Nachlaufzeit),
+ *          +13 ZONE_TYPE, +19 V_SETPOINT(u16, Luxwert). */
 const LUX=[20,50,100,150,200,300,400,500,750,1000,1500,2000,'∞'];
+const LUXV=[20,50,100,150,200,300,400,500,750,1000,1500,2000,65535];
 const DUR=[['0 s',0],['15 s',15],['30 s',30],['1 min',60],['2 min',120],['5 min',300],['10 min',600],['15 min',900],['30 min',1800],['1 h',3600],['2 h',7200]];
 const SENS=['Aus','Min','Niedrig','Hoch','Max'];
+const ZC={base:25,size:27,offpir:3,ztype:13,setpoint:19};
+function u16r(a,o){ return (a[o]|(a[o+1]<<8))>>>0; }
+function u16w(a,o,v){ a[o]=v&0xFF; a[o+1]=(v>>8)&0xFF; }
+function zbase(ch){ return ZC.base+(Math.max(1,ch)-1)*ZC.size; }
+function nearest(arr,v){ let bi=0,bd=1e12; arr.forEach((x,i)=>{const dd=Math.abs(x-v); if(dd<bd){bd=dd;bi=i;}}); return bi; }
+function durLabel(s){ const f=DUR.find(x=>x[1]===s); return f?f[0]:(s+' s'); }
 function slider(title,val,min,max,fmt,lo,hi,onchange){
   const c=el('div','card col'); c.innerHTML=`<div class="rowwrap"><div class="nm">${title}</div><div class="val">${fmt(val)}</div></div>`;
   const sl=el('div','slider'); const inp=document.createElement('input'); inp.type='range'; inp.min=min; inp.max=max; inp.step=1; inp.value=val;
@@ -252,24 +275,65 @@ function slider(title,val,min,max,fmt,lo,hi,onchange){
   sl.appendChild(inp); c.appendChild(sl); c.appendChild(el('div','rng',`<span>${lo}</span><span>${hi}</span>`));
   return c;
 }
-function buildFine(b,d){
-  d.cfg.lux=d.cfg.lux??5; d.cfg.time=d.cfg.time??6; d.cfg.sens=d.cfg.sens??3;
-  b.appendChild(slider('Luxwert',d.cfg.lux,0,LUX.length-1,i=>LUX[i]+(LUX[i]==='∞'?'':' lx'),'20 lx','2000 · ∞',i=>{d.cfg.lux=i; writeCfg(d);}));
-  b.appendChild(slider('Nachlaufzeit',d.cfg.time,0,DUR.length-1,i=>DUR[i][0],'0 s','2 h',i=>{d.cfg.time=i; writeCfg(d);}));
-  b.appendChild(slider('Empfindlichkeit',d.cfg.sens,0,4,i=>SENS[i],'Aus','Max',i=>{d.cfg.sens=i; writeCfg(d);}));
-  b.appendChild(el('div','hint','§ Schreiben geht über den gekoppelten Kanal. Das genaue UserConfig-Format wird gerade kalibriert; bis dahin werden die Werte als Testtelegramm gesendet.'));
+function buildFine(b,d,ch){
+  ch=ch||1;
+  if(!d.userCfg){
+    b.appendChild(el('div','hint','Einstellungen werden aus dem Melder gelesen …'));
+    const r=el('button','done','Jetzt auslesen'); r.onclick=()=>{ toast('Lese aus …');
+      d.readAll().then(()=>{ if($('#s-detector').classList.contains('on'))screenDetector(); }); };
+    b.appendChild(r); return;
+  }
+  const zb=zbase(ch);
+  const lux=u16r(d.userCfg, zb+ZC.setpoint);
+  const tsec=u16r(d.userCfg, zb+ZC.offpir);
+  const sens=Math.min(d.userCfg[8]||0,4);
+  b.appendChild(slider('Luxwert', nearest(LUXV,lux), 0, LUX.length-1,
+    i=>LUX[i]==='∞'?'∞':LUX[i]+' lx', '20 lx','2000 · ∞',
+    i=>{ u16w(d.userCfg, zb+ZC.setpoint, LUXV[i]); sendCfg(d); }));
+  b.appendChild(slider('Nachlaufzeit', nearest(DUR.map(x=>x[1]),tsec), 0, DUR.length-1,
+    i=>DUR[i][0], '0 s','2 h',
+    i=>{ u16w(d.userCfg, zb+ZC.offpir, DUR[i][1]); sendCfg(d); }));
+  b.appendChild(slider('Empfindlichkeit', sens, 0, 4, i=>SENS[i], 'Aus','Max',
+    i=>{ d.userCfg[8]=i; d.userCfg[9]=i; d.userCfg[10]=i; sendCfg(d); }));
+  b.appendChild(el('div','hint','Werte werden live aus dem Melder gelesen und beim Ändern per SetUserConfig in den Melder geschrieben.'));
 }
-function writeCfg(d){
-  // vorläufiges SetUserConfig-Testtelegramm (Payload-Format in Kalibrierung)
-  const lux = LUX[d.cfg.lux]==='∞'?65535:LUX[d.cfg.lux];
-  const t = DUR[d.cfg.time][1];
-  const payload=[lux&0xFF,(lux>>8)&0xFF, t&0xFF,(t>>8)&0xFF, d.cfg.sens];
-  d.send(TG.SetUserConfig,payload); toast('Konfiguration gesendet');
+function sendCfg(d){ if(!d.userCfg)return; d.send(TG.SetUserConfig, d.userCfg.slice());
+  toast('Einstellung gespeichert'); setTimeout(()=>d.request(TG.GetUserConfig,[],TG.GetUserConfigReply,2500).then(()=>{ if($('#s-detector').classList.contains('on'))screenDetector(); }),400); }
+
+/* Zweistufiger „Gefahr"-Button (ohne Browser-Dialog) */
+function dangerBtn(label,confirmLabel,fn){
+  const b=el('button','btnline'); b.textContent=label; let armed=false;
+  b.onclick=()=>{ if(!armed){ armed=true; b.textContent=confirmLabel; b.style.borderColor='#d9534f'; b.style.color='#d9534f';
+      setTimeout(()=>{ if(armed){armed=false;b.textContent=label;b.style.borderColor='';b.style.color='';} },4000); }
+    else { armed=false; b.textContent=label; b.style.borderColor=''; b.style.color=''; fn(); } };
+  return b;
+}
+
+/* =================== Firmware-Update (Melder) =================== */
+function screenFirmware(){
+  const d=state.dev; const s=$('#s-firmware'); s.innerHTML='';
+  s.appendChild(topBar('Firmware-Update',{x:()=>{ state.tab=3; screenDetector(); nav('s-detector'); }}));
+  const b=el('div','body');
+  const mk=(n,v)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${n}</div></div><div class="val">${v||'—'}</div>`; return c; };
+  b.appendChild(mk('Melder', d?d.name:'—'));
+  b.appendChild(mk('Aktuelle Firmware', d?d.sw:'—'));
+  b.appendChild(el('div','sub2','Offline-Update: Firmware vorab laden, dann ohne Internet in den/die Melder einspielen.'));
+
+  b.appendChild(el('div','grp','1 · Firmware-Pakete'));
+  b.appendChild(el('div','card col','<div class="nm">Vorab herunterladen</div><div class="meta" style="margin-top:4px">Firmware-Dateien werden einmal online geladen und im Gerät gespeichert, damit das Einspielen offline funktioniert.</div>'));
+  const dl=el('button','btnline','Firmware-Liste abrufen'); dl.onclick=()=>toast('Firmware-Quelle wird noch angebunden'); b.appendChild(dl);
+
+  b.appendChild(el('div','grp','2 · Einspielen'));
+  b.appendChild(el('div','card col','<div class="nm">Mehrere Melder nacheinander</div><div class="meta" style="margin-top:4px">Scan arbeitet die gefundenen Melder nacheinander ab, hakt per MAC ab und benennt optional um.</div>'));
+
+  b.appendChild(el('div','banner','Das eigentliche Flashen läuft über den Bootloader-Modus des Melders (JumpToBoot + Bootloader-Service). Dieser Teil wird als Nächstes scharf geschaltet – erst wenn der Ablauf abgesichert ist, damit kein Melder unbrauchbar wird.'));
+  const bl=el('button','btnline','Bootloader-Modus (noch gesperrt)'); bl.disabled=true; bl.style.opacity='.5'; b.appendChild(bl);
+  s.appendChild(b);
 }
 
 /* =================== Boot =================== */
 function initScreens(){
-  const ids=['s-start','s-scan','s-connecting','s-confirm','s-detector','s-demopick','s-democfg','s-urcpick','s-urcctl','s-update'];
+  const ids=['s-start','s-scan','s-connecting','s-confirm','s-detector','s-firmware','s-demopick','s-democfg','s-urcpick','s-urcctl','s-update'];
   const app=$('#app'); ids.forEach(id=>{ const d=el('div','screen'+(id==='s-start'?' on':'')); d.id=id; app.appendChild(d); });
   $('#s-connecting').innerHTML='<div class="body" style="justify-content:center;align-items:center;gap:16px;padding-bottom:120px"><div class="spin"></div><div class="nm">Mit dem Melder verbinden …</div><div class="hint">Bitte kurz warten</div></div>';
 }

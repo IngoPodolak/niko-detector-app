@@ -9,11 +9,13 @@ const PROTO = {
   urcSvc:'0000ad00-0200-11e4-984a-0002a5d5c51b',
   urcRc3:'0000ad06-0200-11e4-984a-0002a5d5c51b',
 };
-const TG = {Login:16,LoginReply:17,GetSensorProfile:265,GetSensorProfileReply:266,
+const TG = {Login:16,LoginReply:17,FactoryReset:261,FactoryResetReply:262,
+  GetSensorProfile:265,GetSensorProfileReply:266,
   GetUserConfig:267,GetUserConfigReply:268,SetUserConfig:269,SetUserConfigReply:270,
   LEDPing:277,LEDPingReply:278,GetSensorSwVersion:297,GetSensorSwVersionReply:298,
   GetActorSwVersion:299,GetSensorErrorState:315,GetSensorErrorStateReply:316,
-  GetHWRevision:538,ActorBootStateRequest:23,CheckPinCode:305};
+  GetHWRevision:538,GetHWRevisionReply:539,ActorBootStateRequest:23,
+  CheckPinCode:305,RestartDetector:1555,RestartDetectorReply:1556};
 const LOGIN_VALUE=285; // LoginModel.loginValue (ushort) – fest in der Original-App
 const TG_NAME = Object.fromEntries(Object.entries(TG).map(([k,v])=>[v,k]));
 
