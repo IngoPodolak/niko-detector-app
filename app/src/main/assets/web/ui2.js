@@ -89,6 +89,20 @@ function screenUpdate(){
   const sv=el('button','btnline','Token speichern'); sv.style.marginTop='8px'; sv.onclick=()=>{ if(window.NikoUpdater&&inp.value){ NikoUpdater.setToken(inp.value); toast('Token gespeichert'); inp.value=''; inp.placeholder='gespeichert ✓'; } };
   tok.appendChild(inp); tok.appendChild(sv); b.appendChild(tok);
   b.appendChild(el('div','hint','Nach dem ersten Sideload erlaubt dein Handy der App „unbekannte Apps installieren" – danach laufen Updates per Tippen.'));
+
+  // ---- Dev-Loop: Oberfläche vom Server laden ----
+  if(window.NikoDev){
+    b.appendChild(el('div','grp','Entwickler: Server-Oberfläche'));
+    const built = window.__BUNDLE__?('Server-UI geladen · '+window.__BUNDLE__):'Eingebaute Oberfläche (App-Assets)';
+    b.appendChild(row(IC.gear,'Aktuelle Oberfläche',built,'',null,false));
+    const rl=el('button','done','Neu laden (Server-UI)'); rl.onclick=()=>{ toast('Lade Server-UI …'); NikoDev.reload(); };
+    b.appendChild(rl);
+    const isR=NikoDev.isRemote();
+    const tg=el('button','btnline', isR?'Server-UI: AN (auf eingebaut umschalten)':'Server-UI: AUS (auf Server umschalten)');
+    tg.onclick=()=>{ NikoDev.setRemote(!isR); toast('Umgeschaltet – lädt neu …'); setTimeout(()=>NikoDev.reload(),300); };
+    b.appendChild(tg);
+    b.appendChild(el('div','hint','Mit „Neu laden" holt die App die neueste Oberfläche aus dem Repo – so kann ich Änderungen und Tests einspielen, ohne dass du eine neue APK installierst.'));
+  }
   s.appendChild(b);
 }
 on('update',o=>{

@@ -1,0 +1,647 @@
+<!DOCTYPE html><html lang="de"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f1f1f2">
+<title>Niko Detector+</title>
+<style>@font-face{font-family:Inter;src:local('Inter'),local('Roboto'),local('system-ui')}
+:root{
+  --ink:#1b1b1b;--ink2:#8c8c8c;--ink3:#a9a9a9;--line:#ededed;--bg:#f1f1f2;--card:#fff;
+  --yellow:#ffc73c;--yellowln:#f5b100;--icon:#3c3c3c;--green:#2fb457;--chev:#3a3a3a;--red:#e8503a;--blue:#0090d7;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);overscroll-behavior:none}
+#app{max-width:480px;margin:0 auto;min-height:100%;background:var(--bg);display:flex;flex-direction:column;position:relative}
+.screen{display:none;flex-direction:column;flex:1;min-height:100vh}
+.screen.on{display:flex}
+.top{padding:14px 18px 0;flex:0 0 auto}
+.topbar{display:flex;align-items:center;gap:14px;height:34px}
+.burger{width:21px;height:14px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer}
+.burger i{height:2.2px;background:var(--ink);border-radius:2px}
+.x{font-size:22px;color:var(--ink);cursor:pointer;line-height:1;background:none;border:none;padding:0}
+.h1{font-size:21px;font-weight:800;letter-spacing:-.3px;margin-top:11px;line-height:1.15}
+.tabs{display:flex;gap:22px;margin-top:13px;border-bottom:1px solid #e3e3e3;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{font-size:14px;font-weight:700;color:var(--ink3);padding-bottom:9px;position:relative;white-space:nowrap;cursor:pointer;background:none;border:none}
+.tab.on{color:var(--ink)}
+.tab.on::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2.5px;background:var(--yellowln);border-radius:2px}
+.sub{font-size:12.5px;color:var(--ink2);margin-top:13px;display:flex;align-items:center;gap:8px}
+.i{width:16px;height:16px;border:1.3px solid var(--ink3);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:var(--ink3);font-style:italic;font-weight:700;flex:0 0 auto}
+.body{flex:1;overflow-y:auto;padding:12px 18px 90px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--card);border-radius:15px;padding:14px;box-shadow:0 1px 4px rgba(0,0,0,.06);display:flex;align-items:center;gap:13px;cursor:pointer;border:2px solid transparent;transition:box-shadow .15s}
+.card:active{box-shadow:0 1px 10px rgba(0,0,0,.12)}
+.card.sel{background:var(--yellow);box-shadow:none}
+.card.flat{cursor:default}
+.card.col{display:block;cursor:default}
+.ico{width:36px;height:36px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:var(--icon);position:relative}
+.ico svg{width:31px;height:31px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);position:absolute;top:0;right:0;border:1.6px solid #fff}
+.gr{flex:1;min-width:0}
+.nm{font-size:14px;font-weight:700;line-height:1.25}
+.meta{font-size:11px;color:var(--ink3);margin-top:3px;line-height:1.5;word-break:break-word}
+.sel .meta{color:#6b5200}
+.chev{color:var(--chev);font-size:22px;font-weight:300;opacity:.6;flex:0 0 auto}
+.pillw{background:#fff;color:var(--ink);font-size:12.5px;font-weight:600;padding:9px 19px;border-radius:30px;flex:0 0 auto;border:none;cursor:pointer}
+.pilly{background:var(--yellow);color:#2b2b2b;font-size:12.5px;font-weight:700;padding:8px 17px;border-radius:30px;flex:0 0 auto;border:none;cursor:pointer}
+.pilly:disabled{opacity:.45}
+.val{font-size:13px;font-weight:700;margin-left:auto;flex:0 0 auto}
+.done{background:var(--yellow);color:#2b2b2b;font-weight:700;font-size:15px;text-align:center;padding:15px;border-radius:30px;margin-top:auto;border:none;cursor:pointer;width:100%}
+.done:disabled{opacity:.5}
+.btnline{background:#fff;border:1.5px solid #e3e3e3;color:var(--ink);font-weight:650;font-size:14px;text-align:center;padding:14px;border-radius:30px;cursor:pointer;width:100%}
+.ghostd{background:none;border:1.5px solid var(--red);color:var(--red);font-weight:650;font-size:13px;padding:11px;border-radius:30px;cursor:pointer;width:100%}
+.slider{margin:11px 0 3px}
+input[type=range]{width:100%;-webkit-appearance:none;height:4px;background:#e7e7e7;border-radius:4px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;background:#fff;border:4px solid var(--yellow);border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.25);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;border:4px solid var(--yellow);border-radius:50%;cursor:pointer}
+.rng{display:flex;justify-content:space-between;font-size:10px;color:var(--ink3);margin-top:6px}
+.sw{width:44px;height:25px;border-radius:20px;background:#d6d6d6;position:relative;flex:0 0 auto;cursor:pointer;transition:background .15s}
+.sw::after{content:'';position:absolute;top:2.5px;left:2.5px;width:20px;height:20px;background:#fff;border-radius:50%;transition:left .15s}
+.sw.on{background:var(--green)}.sw.on::after{left:21.5px}
+.seg{display:flex;background:#ececec;border-radius:11px;padding:3px;gap:3px;margin-top:9px}
+.segb{flex:1;text-align:center;font-size:12px;font-weight:650;padding:8px 4px;border-radius:9px;color:var(--ink2);cursor:pointer;border:none;background:none}
+.segb.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.ck{width:23px;height:23px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;flex:0 0 auto}
+.cko{width:23px;height:23px;border-radius:50%;border:2px solid #d2d2d2;flex:0 0 auto}
+.sqk{width:26px;height:26px;border-radius:7px;border:2.2px solid #d2d2d2;flex:0 0 auto;display:flex;align-items:center;justify-content:center;cursor:pointer;background:#fff}
+.sqk.on{border-color:var(--yellow);color:var(--yellow)}
+.sqk svg{width:17px;height:17px;display:none}
+.sqk.on svg{display:block}
+.listrow{background:#fff;border-bottom:1px solid #f0f0f0;padding:14px 4px;display:flex;align-items:center;gap:12px}
+.listrow:last-child{border-bottom:none}
+.selall{font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer}
+.assigned{background:#fafafa;border-radius:12px;padding:4px 12px;margin-bottom:4px}
+.tag{font-size:9.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:#fff6dc;color:#9a7400;margin-left:7px;white-space:nowrap}
+.tag.g{background:#e4f7eb;color:#1f8a46}.tag.r{background:#fde8e4;color:#c0392b}.tag.b{background:#e2f3fc;color:#0a6fa0}
+.banner{background:#fff6dc;border:1px solid #f0e2a8;border-radius:12px;padding:10px 12px;font-size:11.5px;color:#7a6200;font-weight:600;display:flex;align-items:center;gap:8px}
+.banner.g{background:#e9f8ee;border-color:#c7ecd3;color:#1f7a44}
+.banner.r{background:#fdecea;border-color:#f6cfc8;color:#b13a28}
+.bar{height:6px;background:#e7e7e7;border-radius:6px;overflow:hidden;margin-top:9px}
+.bar i{display:block;height:100%;background:var(--green);transition:width .3s}
+.fab{position:absolute;right:20px;bottom:24px;width:50px;height:50px;border-radius:50%;background:#1b1b1b;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer;border:none}
+.fab svg{width:24px;height:24px;color:var(--yellow)}
+.ring{width:96px;height:96px;border-radius:50%;margin:10px auto;position:relative;display:flex;align-items:center;justify-content:center}
+.ring::after{content:'';position:absolute;inset:9px;background:#fff;border-radius:50%}
+.ring b{position:relative;z-index:1;font-size:16px}
+.center{text-align:center}
+.spin{width:26px;height:26px;border:3px solid #eee;border-top-color:var(--yellow);border-radius:50%;animation:sp 1s linear infinite;margin:0 auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.big{width:108px;height:108px;margin:14px auto 2px;color:var(--icon)}
+.navsheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;z-index:50}
+.navsheet.on{display:block}
+.navinner{position:absolute;left:0;top:0;bottom:0;width:80%;max-width:320px;background:#fff;padding:22px 16px;display:flex;flex-direction:column;gap:7px;transform:translateX(-100%);transition:transform .2s}
+.navsheet.on .navinner{transform:none}
+.navh{font-size:19px;font-weight:800;padding:4px 8px 14px}
+.navrow{display:flex;align-items:center;gap:13px;padding:13px 10px;border-radius:12px;cursor:pointer}
+.navrow:active{background:#f3f3f3}
+.toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#1b1b1b;color:#fff;font-size:13px;font-weight:600;padding:12px 20px;border-radius:30px;z-index:100;opacity:0;transition:opacity .2s;pointer-events:none;max-width:88%;text-align:center}
+.toast.on{opacity:1}
+.log{font-family:ui-monospace,monospace;font-size:10px;color:#777;background:#fafafa;border-radius:10px;padding:10px;max-height:140px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
+.hint{font-size:11px;color:var(--ink3);text-align:center;padding:2px 10px}
+.pin{display:flex;gap:9px;justify-content:center;margin:14px 0}
+.pin input{width:46px;height:56px;text-align:center;font-size:24px;font-weight:700;border:2px solid #e3e3e3;border-radius:12px;background:#fff}
+.demobadge{position:absolute;top:14px;right:16px;background:#1b1b1b;color:var(--yellow);font-size:10px;font-weight:700;padding:4px 10px;border-radius:20px;z-index:5}
+.kv{display:flex;align-items:center;gap:13px;padding:2px 0}
+.rowwrap{display:flex;align-items:center;gap:13px}
+.grp{font-size:11px;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:.5px;margin:6px 2px -2px}
+.greenlens{width:84px;height:84px;border-radius:50%;margin:6px auto 0;
+  background:radial-gradient(circle at 42% 38%, #9dffb0, #2fb457 55%, #1c7d3c 100%);
+  box-shadow:0 0 0 8px rgba(47,180,87,.15),0 0 26px 4px rgba(47,180,87,.55);
+  animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 8px rgba(47,180,87,.15),0 0 20px 2px rgba(47,180,87,.45)}50%{box-shadow:0 0 0 12px rgba(47,180,87,.10),0 0 30px 6px rgba(47,180,87,.65)}}
+
+/* ---- inline Melder-Auswahl (grün leuchtend) ---- */
+.ico.lit{color:#1f9d4d}
+.ico.lit::after{content:'';position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:#2ecc5f;box-shadow:0 0 6px #2ecc5f,0 0 0 2px #fff}
+.litlbl{color:#1f8a44;font-weight:700}
+.sel .litlbl{color:#1f7a3c}
+.pilly.wht{background:#fff;color:#2b2b2b;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.spin.sm{width:18px;height:18px;border-width:2.5px;margin:0;flex:0 0 auto}
+.sub2{font-size:12.5px;color:var(--ink2);margin:2px 0 12px}
+.rowwrap{display:flex;justify-content:space-between;align-items:center}
+</style>
+</head><body>
+<div id="app"></div>
+<div id="toast" class="toast"></div>
+<script>window.__BUNDLE__="2026-12-01 08:13 UTC";</script>
+<script>
+/* ============ Native-Bridge + Protokoll ============ */
+const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
+
+/* ---- Protokoll (exakt wie Niko detector tool) ---- */
+const PROTO = {
+  svc:'0003cdd0-0000-1000-8000-00805f9b0131',
+  notify:'0003cdd1-0000-1000-8000-00805f9b0131',
+  write:'0003cdd2-0000-1000-8000-00805f9b0131',
+  urcSvc:'0000ad00-0200-11e4-984a-0002a5d5c51b',
+  urcRc3:'0000ad06-0200-11e4-984a-0002a5d5c51b',
+};
+const TG = {GetSensorProfile:265,GetUserConfig:267,SetUserConfig:269,GetSensorSwVersion:297,
+  GetActorSwVersion:299,GetSensorErrorState:315,GetHWRevision:538,ActorBootStateRequest:23,
+  FactoryReset:261,LEDCommand:518,RestartDetector:1555,CheckPinCode:305};
+const TG_NAME = Object.fromEntries(Object.entries(TG).map(([k,v])=>[v,k]));
+
+function crc16(bytes){ // init 0x8005, CCITT, MSB-first (BlePacketExtensions.ComputeCrc)
+  let crc=0x8005;
+  for(const b of bytes){ let x=((crc>>8)^b)&0xFF; x^=x>>4; crc=((crc<<8)^(x<<12)^(x<<5)^x)&0xFFFF; }
+  return crc&0xFFFF;
+}
+// Frame = [Ver:1][Type:2 LE][Length:2 LE][CRC16:2 LE][Payload]; Length = 7+payload; CRC over first 5 bytes.
+function buildTelegram(type,payload=[]){
+  const len=7+payload.length;
+  const pre=[1, type&0xFF,(type>>8)&0xFF, len&0xFF,(len>>8)&0xFF];
+  const c=crc16(pre);
+  return pre.concat([c&0xFF,(c>>8)&0xFF]).concat(payload);
+}
+function parseTelegram(bytes){
+  if(bytes.length<7)return null;
+  const type=bytes[1]|(bytes[2]<<8), len=bytes[3]|(bytes[4]<<8);
+  const payload=bytes.slice(7, len>=7?len:undefined);
+  return {type, name:TG_NAME[type]||('0x'+type.toString(16)), len, payload};
+}
+const hex = a => Array.from(a).map(b=>b.toString(16).padStart(2,'0')).join('');
+const unhex = h => { const o=[]; for(let i=0;i<h.length;i+=2)o.push(parseInt(h.substr(i,2),16)); return o; };
+
+/* ---- Advertisement parsen (Niko-Manufacturer-Record 0xFF + Flags 0xAA) ---- */
+// Manufacturer-Daten: [MAC 0-5][DetectorId 6][Name/ProductNr ab 7, ASCII][IsLocked 16]
+function parseAdv(rawHex){
+  if(!rawHex) return null;
+  const b=unhex(rawHex); let i=0; let mfg=null, aa=null;
+  while(i<b.length){ const len=b[i]; if(len===0)break; const type=b[i+1];
+    const data=b.slice(i+2, i+1+len);
+    if(type===0xFF) mfg=data; if(type===0xAA) aa=data; i+=len+1; }
+  if(!mfg) return null;
+  const ascii=mfg.map(x=>(x>=32&&x<127)?String.fromCharCode(x):' ').join('');
+  const pn=(ascii.match(/\d{3}-\d{6}/)||[])[0]||null;
+  return { detectorId: mfg.length>6?mfg[6]:null, productNumber: pn,
+           locked: mfg.length>16?mfg[16]===1:false,
+           connectable: aa? (aa[0]===0) : true, mfg };
+}
+
+/* ---- Native-Event-Bus + Diagnose-Log ---- */
+const bus = {}; // type -> [handlers]
+function on(type,fn){ (bus[type]=bus[type]||[]).push(fn); }
+const DIAG = []; // Ringpuffer aller BLE-Ereignisse (für Diagnose-Ansicht)
+function diag(line){ const t=new Date().toLocaleTimeString(); DIAG.unshift(t+'  '+line); if(DIAG.length>120)DIAG.pop();
+  const bx=document.getElementById('diagbox'); if(bx)bx.textContent=DIAG.join('\n'); }
+function logEvent(o){
+  if(o.type==='connected'){
+    const svcs=(o.services||[]).map(s=>{
+      const sid=(s.uuid||'').slice(0,8);
+      const cs=(s.chars||[]).map(c=>(c.uuid||'').slice(4,8)+'/p'+c.props).join(',');
+      return sid+'['+cs+']';
+    }).join('  ');
+    diag('CONNECTED bond='+o.bond+'  svc: '+svcs);
+  }
+  else if(o.type==='notifyReady') diag('NOTIFY-ready status='+o.status);
+  else if(o.type==='writeResult') diag('WRITE '+(o.char||'').slice(4,8)+' status='+o.status);
+  else if(o.type==='notify') diag('◀ NOTIFY '+(o.char||'').slice(4,8)+'  '+o.hex);
+  else if(o.type==='disconnected') diag('DISCONNECTED status='+o.status);
+  else if(o.type==='scanFailed') diag('SCAN-FAILED code='+o.code);
+}
+window.nikoEvent = function(o){ try{logEvent(o);}catch(e){} (bus[o.type]||[]).forEach(fn=>{try{fn(o);}catch(e){console.error(e);}}); };
+
+/* ---- NativeBleDevice: ein Melder ---- */
+class NativeDevice {
+  constructor(address,name){ this.address=address; this.name=name||address; this.cfg={}; this.live={};
+    this.frames=[]; this.sw=null; this.bond='?'; this.gatt=[]; this.connected=false; this._awaiting={}; }
+  connect(){
+    return new Promise((res,rej)=>{
+      const to=setTimeout(()=>rej(new Error('Zeitüberschreitung')),20000);
+      const onConn=o=>{ if(o.address!==this.address)return;
+        this.connected=true; this.bond=({10:'none',11:'bonding',12:'bonded'}[o.bond]||o.bond);
+        this.gatt=o.services; clearTimeout(to);
+        // Benachrichtigungen aktivieren, dann Linse grün schalten (Queue serialisiert das).
+        NikoNative.enableNotify(this.address, PROTO.notify);
+        this.ledGreen();
+        res(this);
+      };
+      on('connected',onConn);
+      NikoNative.connect(this.address); // kein Bonding – wie die Original-App
+    });
+  }
+  send(type,payload=[]){ const h=hex(buildTelegram(type,payload)); diag('▶ SEND '+(TG_NAME[type]||type)+'  '+h); NikoNative.write(this.address, PROTO.write, h); }
+  ledGreen(){ this.send(TG.LEDCommand,[2,1]); }   // ledColour=2 (Grün), ledCommand=1 (An)
+  ledOff(){ this.send(TG.LEDCommand,[2,0]); }
+  disconnect(){ try{this.ledOff();}catch(e){} try{NikoNative.disconnect(this.address);}catch(e){} this.connected=false; }
+}
+
+/* ---- URC-Gerät ---- */
+// Command enum -> RC3-Code (CommandValues, Standard-Produkt). WriteRc3Tx: BE(code<<12)+rep(10).
+const URC_CODE = {0:1,1:0,2:5,3:2,4:6,5:7,6:3,7:8,8:9,9:10,10:11,11:12,13:13,15:4,19:1,20:1,33:6,34:6,37:0};
+class NativeUrc {
+  constructor(address,name){ this.address=address; this.name=name||address; this.connected=false; }
+  connect(){
+    return new Promise((res,rej)=>{
+      const to=setTimeout(()=>rej(new Error('Zeitüberschreitung')),20000);
+      on('connected',o=>{ if(o.address!==this.address)return; this.connected=true; clearTimeout(to); res(this); });
+      NikoNative.connect(this.address);
+    });
+  }
+  sendCommand(cmd){
+    const code=(URC_CODE[cmd]!=null?URC_CODE[cmd]:cmd);
+    const data=(code<<12)&0xFFFF;
+    const bytes=[(data>>8)&0xFF, data&0xFF, 10]; // Big-Endian + Repetition 10
+    NikoNative.write(this.address, PROTO.urcRc3, hex(bytes));
+  }
+  disconnect(){ try{NikoNative.disconnect(this.address);}catch(e){} }
+}
+
+/* ===== Daten + Demo/URC/Update ===== */
+const DETECTORS=[{"id":1,"name":"353-600021","fam":"230VDectector","type":"detectorTypeSlave","out":"","short":"P41MR","mount":"flushMountingBox"},{"id":2,"name":"353-600121","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"P42MR","mount":"flushMountingBox"},{"id":3,"name":"353-601021","fam":"230VDectector","type":"detectorTypeSlave","out":"","short":"P41MR","mount":"flushMounting"},{"id":4,"name":"353-601121","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"P42MR","mount":"flushMounting"},{"id":5,"name":"353-601221","fam":"230VDectector","type":"detectorTypeMaster","out":"twoChannel","short":"P42MR","mount":"flushMounting"},{"id":6,"name":"353-602021","fam":"230VDectector","type":"detectorTypeSlave","out":"","short":"P41MR","mount":"surfaceMounting"},{"id":7,"name":"353-602121","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"P42MR","mount":"surfaceMounting"},{"id":8,"name":"353-602221","fam":"230VDectector","type":"detectorTypeMaster","out":"twoChannel","short":"P42MR","mount":"surfaceMounting"},{"id":9,"name":"353-650021","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P46MR","mount":"flushMountingBox"},{"id":10,"name":"353-650321","fam":"dali2Detector","type":"detectorTypeMaster","out":"standard","short":"P47MR","mount":"flushMountingBox"},{"id":11,"name":"353-651021","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P46MR","mount":"flushMounting"},{"id":12,"name":"353-651321","fam":"dali2Detector","type":"detectorTypeMaster","out":"standard","short":"P47MR","mount":"flushMounting"},{"id":13,"name":"353-651421","fam":"dali2Detector","type":"detectorTypeMaster","out":"daliComfort","short":"P48MR","mount":"flushMounting"},{"id":14,"name":"353-652021","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P46MR","mount":"surfaceMounting"},{"id":15,"name":"353-652321","fam":"dali2Detector","type":"detectorTypeMaster","out":"standard","short":"P47MR","mount":"surfaceMounting"},{"id":16,"name":"353-652421","fam":"dali2Detector","type":"detectorTypeMaster","out":"daliComfort","short":"P48MR","mount":"surfaceMounting"},{"id":17,"name":"353-700021","fam":"230VDectector","type":"detectorTypeSlave","out":"","short":"P41LR","mount":"flushMountingBox"},{"id":18,"name":"353-700121","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"P42LR","mount":"flushMountingBox"},{"id":19,"name":"353-701021","fam":"230VDectector","type":"detectorTypeSlave","out":"","short":"P41LR","mount":"flushMounting"},{"id":20,"name":"353-701121","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"P42LR","mount":"flushMounting"},{"id":21,"name":"353-701221","fam":"230VDectector","type":"detectorTypeMaster","out":"twoChannel","short":"P42LR","mount":"flushMounting"},{"id":22,"name":"353-702021","fam":"230VDectector","type":"detectorTypeSlave","out":"oneChannel","short":"P41LR","mount":"surfaceMounting"},{"id":23,"name":"353-702121","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"P42LR","mount":"surfaceMounting"},{"id":24,"name":"353-702221","fam":"230VDectector","type":"detectorTypeMaster","out":"twoChannel","short":"P42LR","mount":"surfaceMounting"},{"id":25,"name":"353-750021","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P46LR","mount":"flushMountingBox"},{"id":26,"name":"353-750321","fam":"dali2Detector","type":"detectorTypeMaster","out":"standard","short":"P47LR","mount":"flushMountingBox"},{"id":27,"name":"353-751021","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P46LR","mount":"flushMounting"},{"id":28,"name":"353-751321","fam":"dali2Detector","type":"detectorTypeMaster","out":"standard","short":"P47LR","mount":"flushMounting"},{"id":29,"name":"353-751421","fam":"dali2Detector","type":"detectorTypeMaster","out":"daliComfort","short":"P48LR","mount":"flushMounting"},{"id":30,"name":"353-752021","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P46LR","mount":"surfaceMounting"},{"id":31,"name":"353-752321","fam":"dali2Detector","type":"detectorTypeMaster","out":"standard","short":"P47LR","mount":"surfaceMounting"},{"id":32,"name":"353-752421","fam":"dali2Detector","type":"detectorTypeMaster","out":"daliComfort","short":"P48LR","mount":"surfaceMounting"},{"id":33,"name":"353-802011","fam":"230VDectector","type":"detectorTypeSlave","out":"","short":"M41HC","mount":"surfaceMounting"},{"id":34,"name":"353-802111","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"M42HC","mount":"surfaceMounting"},{"id":35,"name":"353-852011","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"M46HC","mount":"surfaceMounting"},{"id":36,"name":"353-852411","fam":"dali2Detector","type":"detectorTypeMaster","out":"daliComfort","short":"M48HC","mount":"surfaceMounting"},{"id":37,"name":"353-602111","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"M42MR","mount":"surfaceMounting"},{"id":38,"name":"353-702111","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"M42LR","mount":"surfaceMounting"},{"id":39,"name":"353-600111","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"M42MR","mount":"flushMountingBox"},{"id":40,"name":"353-601111","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"M42MR","mount":"flushMounting"},{"id":41,"name":"353-700111","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"M42LR","mount":"flushMountingBox"},{"id":42,"name":"353-701111","fam":"230VDectector","type":"detectorTypeMaster","out":"oneChannel","short":"M42LR","mount":"flushMounting"},{"id":43,"name":"353-650521","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P49MR","mount":"flushMountingBox"},{"id":44,"name":"353-651521","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P49MR","mount":"flushMountingBox"},{"id":45,"name":"353-652521","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P49MR","mount":"surfaceMounting"},{"id":46,"name":"353-750521","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P49LR","mount":"flushMountingBox"},{"id":47,"name":"353-751521","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P49LR","mount":"flushMountingBox"},{"id":48,"name":"353-752521","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"P49LR","mount":"surfaceMounting"},{"id":49,"name":"353-852511","fam":"dali2DetectorBMS","type":"detectorTypeDaliBMS","out":"","short":"M49HC","mount":"surfaceMounting"}];
+const SG360=[{"type":30,"nr":26003,"grp":"Detectors Ceiling","color":"812d00","de":"SG360 DALI Master 16m"},{"type":31,"nr":41657,"grp":"Detectors Ceiling","color":"812d00","de":"SG360 DALI Master A-Basic"},{"type":32,"nr":41751,"grp":"Detectors Ceiling","color":"812d00","de":"SG360 DALI Master A-Comfort AP"},{"type":33,"nr":41721,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master Duo 24m"},{"type":0,"nr":25475,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Dualtec Master"},{"type":3,"nr":25466,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master 30m"},{"type":4,"nr":25467,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master RA 30m"},{"type":5,"nr":25456,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master 16m"},{"type":6,"nr":25457,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master RA 16m"},{"type":7,"nr":25451,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master PF 16m"},{"type":8,"nr":25463,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master PF RA 16m"},{"type":10,"nr":25465,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz RA 30m"},{"type":9,"nr":25470,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz 30m"},{"type":11,"nr":25450,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Plus Präsenz 16m"},{"type":12,"nr":25460,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Plus Präsenz RA 16m"},{"type":14,"nr":25471,"grp":"Detectors Ceiling","color":"0090d7","de":"Hokuspokus Präsenz DA"},{"type":13,"nr":25478,"grp":"Detectors Ceiling","color":"0090d7","de":"Hokuspokus Präsenz"},{"type":15,"nr":25170,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz EB"},{"type":36,"nr":25468,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz 24V, 16 m"},{"type":19,"nr":25050,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Premium AP"},{"type":17,"nr":25060,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Premium UP"},{"type":18,"nr":25065,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Premium UP RA"},{"type":20,"nr":25000,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Plus"},{"type":21,"nr":25340,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Plus RA"},{"type":22,"nr":25005,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Korridor"},{"type":16,"nr":25480,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Mini"},{"type":37,"nr":25500,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Plus 24V, 16 m"},{"type":34,"nr":25380,"grp":"Wall Switch","color":"4faee4","de":"SG180 Präsenz Master"},{"type":35,"nr":25384,"grp":"Wall Switch","color":"4faee4","de":"SG180 Zero Standbyy"},{"type":24,"nr":25210,"grp":"Detectors Wall","color":"4faee4","de":"SG300 Präsenz UP"},{"type":23,"nr":25395,"grp":"Detectors Wall","color":"4faee4","de":"SG300 Präsenz UP Max"},{"type":28,"nr":25100,"grp":"Detectors Wall","color":"4faee4","de":"SG300 WM IR"},{"type":26,"nr":25230,"grp":"Detectors Wall","color":"4faee4","de":"SG300 UP IP55"},{"type":27,"nr":25235,"grp":"Detectors Wall","color":"4faee4","de":"SG300 AP IP55"},{"type":25,"nr":25290,"grp":"Detectors Wall","color":"4faee4","de":"SG300 UP"},{"type":29,"nr":25490,"grp":"Detectors Wall","color":"4faee4","de":"SG300 Mini-Wall"},{"type":38,"nr":25393,"grp":"Detectors Wall","color":"4faee4","de":"SG300 Präsenz UP PMI"},{"type":39,"nr":26250,"grp":"Detectors Outdoor","color":"01737e","de":"SG2100 IR"},{"type":2,"nr":26450,"grp":"Detectors Outdoor","color":"01737e","de":"SG3100"},{"type":40,"nr":24110,"grp":"Detectors Outdoor","color":"01737e","de":"SG3100 24V"},{"type":1,"nr":26550,"grp":"Detectors Outdoor","color":"01737e","de":"SG4000-120"},{"type":1,"nr":26560,"grp":"Detectors Outdoor","color":"01737e","de":"SG4000-240"},{"type":1,"nr":26570,"grp":"Detectors Outdoor","color":"01737e","de":"SG4000-300"}];
+
+/* =================== Demo =================== */
+function screenDemoPick(){
+  const s=$('#s-demopick'); s.innerHTML='';
+  s.appendChild(topBar('Demo-Modus',{x:()=>nav('s-start'),sub:'Meldertyp wählen · kein Gerät nötig'}));
+  const b=el('div','body');
+  b.appendChild(el('div','banner','🧪 Alles simuliert wie am echten Melder'));
+  const groups={'230VDectector':'230 V Melder','dali2Detector':'DALI-2 Melder','dali2DetectorBMS':'DALI-2 BMS'};
+  const seen=new Set();
+  Object.keys(groups).forEach(g=>{
+    const list=DETECTORS.filter(d=>d.fam===g); if(!list.length)return;
+    b.appendChild(el('div','grp',groups[g]));
+    list.forEach(d=>{ const key=d.short+d.out; if(seen.has(key))return; seen.add(key);
+      const typ=d.type.replace('detectorType','');
+      b.appendChild(row(IC.det,d.short+' · '+typ,d.name+(d.out?' · '+d.out:''),'›',()=>{ state.demo={det:d,cfg:{lux:5,time:6,sens:3},live:{active:true,lux:410}}; state.tab=0; screenDemoCfg(); nav('s-democfg'); }));
+    });
+  });
+  s.appendChild(b);
+}
+function screenDemoCfg(){
+  const m=state.demo; const s=$('#s-democfg'); s.innerHTML='';
+  const tabs=['Status','Feintuning'];
+  s.appendChild(topBar(m.det.short+' · Demo',{x:()=>nav('s-demopick'),tabs,activeTab:state.tab,onTab:i=>{state.tab=i;screenDemoCfg();}}));
+  const b=el('div','body');
+  b.appendChild(el('div','banner','🧪 Demo · Werte wie bei echtem Melder'));
+  if(state.tab===0){
+    const pct=m.live.active?72:8, col=m.live.active?'var(--green)':'#c9c9c9';
+    const ring=el('div','card col center'); ring.innerHTML=`<div class="ring" style="background:conic-gradient(${col} ${pct}%,#e7e7e7 0)"><b>${m.live.active?'Aktiv':'Ruhe'}</b></div><div class="meta" style="margin-top:4px">${m.live.active?'Präsenz erkannt':'Keine Präsenz'}</div>`;
+    b.appendChild(ring);
+    const mk=(n,v)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${n}</div></div><div class="val">${v}</div>`; return c; };
+    b.appendChild(mk('Gemessener Lux', m.live.lux+' lx'));
+    b.appendChild(mk('Relais', m.live.active?'EIN':'AUS'));
+    b.appendChild(mk('Firmware','v2.09'));
+    const t=el('button','btnline','Präsenz umschalten (Demo)'); t.onclick=()=>{ m.live.active=!m.live.active; m.live.lux=350+Math.floor(Math.random()*120); screenDemoCfg(); };
+    b.appendChild(t);
+  } else {
+    b.appendChild(slider('Luxwert',m.cfg.lux,0,LUX.length-1,i=>LUX[i]+(LUX[i]==='∞'?'':' lx'),'20 lx','2000 · ∞',i=>{m.cfg.lux=i;}));
+    b.appendChild(slider('Nachlaufzeit',m.cfg.time,0,DUR.length-1,i=>DUR[i][0],'0 s','2 h',i=>{m.cfg.time=i;}));
+    b.appendChild(slider('Empfindlichkeit',m.cfg.sens,0,4,i=>SENS[i],'Aus','Max',i=>{m.cfg.sens=i;}));
+  }
+  s.appendChild(b);
+}
+
+/* =================== Universal RC =================== */
+const URC_CMD={On:0,Off:1,Auto:2,VacationalMode:5,Test:4,Lock:7,LuxLearning:9};
+function screenUrcPick(){
+  const s=$('#s-urcpick'); s.innerHTML='';
+  s.appendChild(topBar('Produktwahl',{x:()=>{if(state.urc)state.urc.disconnect();nav('s-start');},sub:'SG360-Melder wählen'}));
+  const b=el('div','body');
+  const search=el('div','card flat'); search.style.padding='10px 14px';
+  const inp=document.createElement('input'); inp.placeholder='Suchen …'; inp.style.cssText='border:none;outline:none;font-size:13px;flex:1;background:none';
+  search.appendChild(inp); b.appendChild(search);
+  const list=el('div'); list.style.cssText='display:flex;flex-direction:column;gap:10px';
+  const render=f=>{ list.innerHTML=''; SG360.filter(p=>!f||p.de.toLowerCase().includes(f)||(''+p.nr).includes(f)).forEach(p=>{
+    const tech=p.color==='812d00'?'DALI':(p.de.includes('Dualtec')?'Dualtec':'PIR');
+    list.appendChild(row(IC.det,p.de,p.nr+' · '+tech,'›',()=>{ state.urcProduct=p; screenUrcCtl(); nav('s-urcctl'); })); }); };
+  inp.oninput=()=>render(inp.value.toLowerCase()); render('');
+  b.appendChild(list); s.appendChild(b);
+}
+function screenUrcCtl(){
+  const p=state.urcProduct; const s=$('#s-urcctl'); s.innerHTML='';
+  s.appendChild(topBar(p.de,{x:()=>nav('s-urcpick'),sub:'Richte den Dongle auf den Melder und tippe Senden'}));
+  const b=el('div','body');
+  b.appendChild(el('div','banner','🛰 Universal RC · Infrarot über den Dongle'));
+  const send=(cmd,n)=>{ if(state.urc){ state.urc.sendCommand(cmd); toast('Gesendet: '+n); } else toast('Kein Sender'); };
+  [[IC.bulb,'Licht EIN','Dauerlicht',URC_CMD.On],[IC.moon,'Licht AUS','Ausschalten',URC_CMD.Off],[IC.auto,'Automatik','Normalbetrieb',URC_CMD.Auto],[IC.test,'Testmodus','Erfassung sichtbar',URC_CMD.Test],[IC.gauge,'Lux lernen','Schwelle übernehmen',URC_CMD.LuxLearning]].forEach(([ic,n,m,cmd])=>{
+    const btn=el('button','pilly','Senden'); btn.onclick=()=>send(cmd,n); b.appendChild(row(ic,n,m,btn));
+  });
+  s.appendChild(b);
+}
+
+/* =================== Update =================== */
+function screenUpdate(){
+  const s=$('#s-update'); s.innerHTML='';
+  s.appendChild(topBar('Einstellungen & Update',{x:()=>nav('s-start')}));
+  const b=el('div','body');
+  const ver = (window.NikoUpdater&&NikoUpdater.currentVersion)?NikoUpdater.currentVersion():'(Web-Vorschau)';
+  b.appendChild(row(IC.gear,'Installierte Version',ver,'',null,false));
+  const host=el('div'); host.id='updhost'; host.style.cssText='display:flex;flex-direction:column;gap:10px'; b.appendChild(host);
+  const chk=el('button','done','Nach Update suchen');
+  chk.onclick=()=>{ if(!window.NikoUpdater){toast('Nur in der App verfügbar');return;} host.innerHTML='<div class="center"><div class="spin"></div></div>'; NikoUpdater.checkForUpdate(); };
+  b.appendChild(chk);
+  // Token (für privates Repo)
+  const tok=el('div','card col'); tok.innerHTML='<div class="nm">GitHub-Token (privates Repo)</div><div class="meta" style="margin-top:4px">Einmalig: feingranularer Read-only-Token für Updates aus dem privaten Repo.</div>';
+  const inp=document.createElement('input'); inp.type='password'; inp.placeholder=(window.NikoUpdater&&NikoUpdater.hasToken&&NikoUpdater.hasToken())?'gespeichert ✓':'github_pat_…'; inp.style.cssText='border:1.5px solid #e3e3e3;border-radius:10px;padding:10px;font-size:13px;width:100%;margin-top:8px';
+  const sv=el('button','btnline','Token speichern'); sv.style.marginTop='8px'; sv.onclick=()=>{ if(window.NikoUpdater&&inp.value){ NikoUpdater.setToken(inp.value); toast('Token gespeichert'); inp.value=''; inp.placeholder='gespeichert ✓'; } };
+  tok.appendChild(inp); tok.appendChild(sv); b.appendChild(tok);
+  b.appendChild(el('div','hint','Nach dem ersten Sideload erlaubt dein Handy der App „unbekannte Apps installieren" – danach laufen Updates per Tippen.'));
+
+  // ---- Dev-Loop: Oberfläche vom Server laden ----
+  if(window.NikoDev){
+    b.appendChild(el('div','grp','Entwickler: Server-Oberfläche'));
+    const built = window.__BUNDLE__?('Server-UI geladen · '+window.__BUNDLE__):'Eingebaute Oberfläche (App-Assets)';
+    b.appendChild(row(IC.gear,'Aktuelle Oberfläche',built,'',null,false));
+    const rl=el('button','done','Neu laden (Server-UI)'); rl.onclick=()=>{ toast('Lade Server-UI …'); NikoDev.reload(); };
+    b.appendChild(rl);
+    const isR=NikoDev.isRemote();
+    const tg=el('button','btnline', isR?'Server-UI: AN (auf eingebaut umschalten)':'Server-UI: AUS (auf Server umschalten)');
+    tg.onclick=()=>{ NikoDev.setRemote(!isR); toast('Umgeschaltet – lädt neu …'); setTimeout(()=>NikoDev.reload(),300); };
+    b.appendChild(tg);
+    b.appendChild(el('div','hint','Mit „Neu laden" holt die App die neueste Oberfläche aus dem Repo – so kann ich Änderungen und Tests einspielen, ohne dass du eine neue APK installierst.'));
+  }
+  s.appendChild(b);
+}
+on('update',o=>{
+  const host=$('#updhost'); if(!host)return; host.innerHTML='';
+  if(o.error){ host.appendChild(el('div','banner r','Fehler: '+o.error)); return; }
+  if(o.available){
+    host.appendChild(el('div','banner g',`Neue Version verfügbar: ${o.tag} (installiert #${o.current})`));
+    if(o.notes){ const n=el('div','card flat'); n.innerHTML='<div class="meta">'+o.notes.replace(/</g,'&lt;')+'</div>'; host.appendChild(n); }
+    const inst=el('button','done','Jetzt installieren'); inst.onclick=()=>{ toast('Lade Update …'); NikoUpdater.downloadAndInstall(o.apk); }; host.appendChild(inst);
+  } else {
+    host.appendChild(el('div','banner g','Du hast die neueste Version.'));
+  }
+});
+on('updateError',o=>toast('Update-Fehler: '+(o.error||'')));
+
+/* ============ Niko Detector+ · native App-UI ============ */
+const IC = {
+  det:'<svg viewBox="0 0 30 30"><path d="M3 20h24M6 20a9 9 0 0 1 18 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="15" cy="20" r="3.3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+  remote:'<svg viewBox="0 0 30 30"><rect x="9" y="4" width="12" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15 22v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="15" cy="9" r="2" fill="currentColor"/></svg>',
+  flask:'<svg viewBox="0 0 30 30"><path d="M12 4v8l-5 10a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-5-10V4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 4h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  dl:'<svg viewBox="0 0 30 30"><path d="M15 5v12M11 13l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 20v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  bulb:'<svg viewBox="0 0 30 30"><path d="M15 5a7 7 0 0 1 4 12c-1 1-1 2-1 3h-6c0-1 0-2-1-3a7 7 0 0 1 4-12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 24h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  moon:'<svg viewBox="0 0 30 30"><path d="M20 16a7 7 0 1 1-6-9 5.5 5.5 0 0 0 6 9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+  auto:'<svg viewBox="0 0 30 30"><path d="M8 20a9 9 0 1 1 14 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M15 15l5-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  test:'<svg viewBox="0 0 30 30"><rect x="7" y="4" width="16" height="22" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M11 10h8M11 15h8M11 20h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  gear:'<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15 4v3M15 23v3M4 15h3M23 15h3M7 7l2 2M21 21l2 2M23 7l-2 2M9 21l-2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  gauge:'<svg viewBox="0 0 30 30"><path d="M6 20a9 9 0 1 1 18 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M15 20l5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+};
+const $ = s => document.querySelector(s);
+const el = (t,c,h) => { const e=document.createElement(t); if(c)e.className=c; if(h!=null)e.innerHTML=h; return e; };
+const NIKO_OUI = '10:b9:f7';
+
+const state = { mode:null, dev:null, scan:{}, demo:null, tab:0 };
+
+function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2400); }
+function nav(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on')); $('#'+id).classList.add('on'); window.scrollTo(0,0); }
+
+function topBar(title,{x,sub,tabs,activeTab,onTab}={}){
+  const w=el('div','top'); const tb=el('div','topbar');
+  if(x){ const b=el('button','x','✕'); b.onclick=x; tb.appendChild(b); const h=el('div','h1',title); h.style.margin='0'; tb.appendChild(h); }
+  else { const bg=el('div','burger','<i></i><i></i><i></i>'); bg.onclick=()=>{nav('s-start');}; tb.appendChild(bg); }
+  w.appendChild(tb);
+  if(!x) w.appendChild(el('div','h1',title));
+  if(tabs){ const tr=el('div','tabs'); tabs.forEach((t,i)=>{ const b=el('button','tab'+(i===activeTab?' on':''),t); b.onclick=()=>onTab(i); tr.appendChild(b); }); w.appendChild(tr); }
+  if(sub) w.appendChild(el('div','sub',sub));
+  return w;
+}
+function row(icon,name,meta,right,onclick,sel){
+  const c=el('div','card'+(sel?' sel':'')+(onclick?'':' flat'));
+  c.innerHTML=`<div class="ico">${icon}</div><div class="gr"><div class="nm">${name}</div>${meta?`<div class="meta">${meta}</div>`:''}</div>`;
+  if(right) c.appendChild(typeof right==='string'?el('div','chev',right):right);
+  if(onclick) c.onclick=onclick;
+  return c;
+}
+
+/* =================== Start =================== */
+function screenStart(){
+  const s=$('#s-start'); s.innerHTML='';
+  s.appendChild(topBar('Niko Detector+',{sub:'Wähle deine Verbindungsart'}));
+  const b=el('div','body');
+  b.appendChild(row(IC.det,'Bluetooth®-Melder','P40 · M40 · P4x · koppeln &amp; konfigurieren','›',()=>startScan('det')));
+  b.appendChild(row(IC.remote,'Universal RC Sender','SG360 über IR-Dongle','›',()=>startScan('urc')));
+  b.appendChild(row(IC.flask,'Demo-Modus','Ohne Gerät ausprobieren','›',()=>{screenDemoPick();nav('s-demopick');}));
+  b.appendChild(row(IC.gear,'Einstellungen &amp; Update','Version, App aktualisieren','›',()=>{screenUpdate();nav('s-update');}));
+  if(!NATIVE){ const w=el('div','banner r'); w.style.marginTop='8px'; w.innerHTML='⚠︎ Native Bluetooth-Bridge nicht verfügbar (läuft diese Seite außerhalb der App?). Demo funktioniert trotzdem.'; b.appendChild(w); }
+  s.appendChild(b);
+}
+
+/* =================== Scan =================== */
+function startScan(mode){
+  state.mode=mode; state.scan={};
+  const s=$('#s-scan'); s.innerHTML='';
+  s.appendChild(topBar(mode==='urc'?'Sender suchen':'Melder suchen',{x:()=>{stopScan();nav('s-start');},sub:'Suche läuft … Gerät in der Nähe einschalten'}));
+  const b=el('div','body'); b.id='scanbody'; s.appendChild(b);
+  nav('s-scan');
+  renderScan();
+  if(NATIVE){ try{NikoNative.startScan();}catch(e){toast('Scan-Fehler: '+e);} }
+  else { // Demo-Fallback: Fake-Geräte
+    setTimeout(()=>{ nikoEvent({type:'scan',address:'10:B9:F7:11:C8:CE',name:'',rssi:-62,uuids:[]}); nikoEvent({type:'scan',address:'10:B9:F7:0F:57:3E',name:'',rssi:-74,uuids:[]}); },600);
+  }
+}
+function stopScan(){ if(NATIVE){ try{NikoNative.stopScan();}catch(e){} } }
+function typeInfo(pn){ const e=(typeof DETECTORS!=='undefined')?DETECTORS.find(x=>x.name===pn):null;
+  if(!e)return null; const typ=(e.short||'')+(e.out&&e.out!=='oneChannel'?' · '+(e.out==='twoChannel'?'2-Kanal':e.out):''); return typ||e.short; }
+on('scan',o=>{
+  if(!$('#s-scan').classList.contains('on'))return;
+  if(state.mode==='urc'){
+    const isUrc=(o.uuids||[]).includes(PROTO.urcSvc) || /rc|urc|universal/i.test(o.name||'');
+    if(!isUrc)return;
+    state.scan[o.address]={address:o.address,name:o.name||'Universal RC',rssi:o.rssi};
+  } else {
+    const adv=parseAdv(o.raw);
+    const niko = (adv&&adv.productNumber) || (o.address||'').toLowerCase().startsWith(NIKO_OUI) || (o.uuids||[]).includes(PROTO.svc);
+    if(!niko)return; // nur Niko-Melder anzeigen
+    const label = adv&&adv.productNumber?typeInfo(adv.productNumber):null;
+    state.scan[o.address]={address:o.address, rssi:o.rssi, pn:(adv&&adv.productNumber)||null, locked:!!(adv&&adv.locked),
+      type: label||'Niko-Melder', name: label||((adv&&adv.productNumber)||'Niko-Melder')};
+  }
+  renderScan();
+});
+function renderScan(){
+  const b=$('#scanbody'); if(!b)return; b.innerHTML='';
+  const list=Object.values(state.scan).sort((a,c)=>c.rssi-a.rssi); // nächster (stärkstes Signal) oben
+  if(!list.length){ b.appendChild(el('div','center','<div class="spin"></div>')); b.appendChild(el('div','hint','Noch nichts gefunden – Melder kurz stromlos/wieder an schalten.')); return; }
+  list.forEach(d=>{
+    const selected = state.selAddr===d.address;
+    if(selected && state.mode!=='urc'){
+      const lit = state.selState==='lit';
+      const c=el('div','card sel');
+      c.innerHTML=`<div class="ico${lit?' lit':''}">${IC.det}</div>`+
+        `<div class="gr"><div class="nm">${d.name}</div>`+
+        `<div class="meta">${d.address}${d.locked?' · 🔒':''}<br>`+
+        `${lit?'<span class="litlbl">Melder leuchtet grün</span>':'verbindet …'}</div></div>`;
+      if(lit){ const btn=el('button','pilly wht','Verbinden'); btn.onclick=e=>{e.stopPropagation();confirmConnect();}; c.appendChild(btn); }
+      else { c.appendChild(el('div','spin sm')); }
+      b.appendChild(c);
+    } else {
+      const meta = state.mode==='urc' ? d.address
+        : `${d.address}${d.locked?' · 🔒':''}`;
+      b.appendChild(row(IC.det, d.name, meta, '›', ()=>selectDevice(d)));
+    }
+  });
+}
+
+/* =================== Antippen → grün leuchten (inline) → Verbinden =================== */
+async function selectDevice(d){
+  if(state.mode==='urc'){
+    stopScan();
+    nav('s-connecting'); $('#s-connecting .nm').textContent=d.name;
+    try{ const u=new NativeUrc(d.address,d.name); await u.connect(); state.urc=u; screenUrcPick(); nav('s-urcpick'); }
+    catch(e){ toast('Fehlgeschlagen: '+(e.message||e)); backToScan(); }
+    return;
+  }
+  // bereits ausgewählten Melder trennen
+  if(state.pending && state.pending.address!==d.address){ try{state.pending.disconnect();}catch(e){} state.pending=null; }
+  stopScan();
+  state.selAddr=d.address; state.selState='connecting'; renderScan();
+  const dev=new NativeDevice(d.address, d.type||('Melder '+d.address.slice(-5)));
+  dev.pn=d.pn; dev.channels = (d.pn && is2ch(d.pn))?2:1;
+  try{
+    await dev.connect();            // verbindet + Linse grün (LEDCommand) über die Queue
+    state.pending=dev; state.selState='lit'; renderScan();
+  }catch(e){
+    toast('Verbindung fehlgeschlagen: '+(e.message||e));
+    state.selAddr=null; state.selState=null; state.pending=null;
+    nav('s-scan'); renderScan(); if(NATIVE){try{NikoNative.startScan();}catch(_){}}
+  }
+}
+function is2ch(pn){ const e=(typeof DETECTORS!=='undefined')?DETECTORS.find(x=>x.name===pn):null; return e&&(e.out==='twoChannel'||e.out==='2'); }
+
+function confirmConnect(){
+  const dev=state.pending; if(!dev)return;
+  state.dev=dev; state.tab=0; state.chan=null;
+  dev.cfg.lux=dev.cfg.lux??7; dev.cfg.time=dev.cfg.time??5; dev.cfg.sens=dev.cfg.sens??3;
+  nav('s-connecting'); $('#s-connecting .nm').textContent='Mit dem Melder verbinden …';
+  // Melderdaten auslesen (Queue serialisiert die Telegramme automatisch)
+  [TG.GetSensorProfile,TG.GetUserConfig,TG.GetSensorSwVersion,TG.GetSensorErrorState].forEach(t=>dev.send(t));
+  setTimeout(()=>{ if(state.dev===dev){ screenDetector(); nav('s-detector'); } }, 850);
+}
+function backToScan(){ state.selAddr=null; state.selState=null; state.pending=null; state.dev=null; state.chan=null;
+  state.scan={}; nav('s-scan'); renderScan(); if(NATIVE){ try{NikoNative.startScan();}catch(e){} } }
+
+/* Notify/Bond/Disconnect global */
+on('notify',o=>{ const d=state.dev; if(!d||o.address!==d.address)return;
+  const bytes=unhex(o.hex); d.frames.unshift(o.hex); if(d.frames.length>30)d.frames.pop();
+  const p=parseTelegram(bytes);
+  if(p){ if(p.name==='GetSensorSwVersionReply'||p.type===298){ d.sw=String.fromCharCode(...p.payload.filter(x=>x)).trim()||hex(p.payload); }
+    if(p.name==='GetSensorErrorStateReply'||p.type===316){ d.live.error=hex(p.payload); } }
+  if($('#s-detector').classList.contains('on')) screenDetector();
+});
+on('bond',o=>{ const d=state.dev; if(d&&o.address===d.address){ d.bond=o.state; if($('#s-detector').classList.contains('on'))screenDetector(); } });
+on('disconnected',o=>{
+  // Abbruch während der Auswahl (vor „Verbinden“) → Zeile zurücksetzen
+  if(state.pending && o.address===state.pending.address && state.dev!==state.pending){
+    state.pending=null; state.selAddr=null; state.selState=null;
+    if($('#s-scan').classList.contains('on')){ toast('Verbindung verloren'); renderScan(); if(NATIVE){try{NikoNative.startScan();}catch(e){}} }
+    return;
+  }
+  const d=state.dev;
+  if(d&&o.address===d.address){ d.connected=false; if($('#s-detector').classList.contains('on'))screenDetector(); }
+});
+
+/* =================== Melder (Kanäle | Taster | Feinabstimmung | Info) =================== */
+function screenDetector(){
+  const d=state.dev; const s=$('#s-detector'); s.innerHTML='';
+  const tabs=['Kanäle','Taster','Feinabstimmung','Info'];
+  s.appendChild(topBar(d.name,{x:()=>{d.disconnect();backToScan();},tabs,activeTab:state.tab,
+    onTab:i=>{state.tab=i; state.chan=null; screenDetector();}}));
+  const b=el('div','body');
+  if(!d.connected) b.appendChild(el('div','banner r','Verbindung getrennt – zurück zur Übersicht'));
+
+  if(state.tab===0){            // Kanäle
+    if(state.chan==null){
+      b.appendChild(el('div','sub2','Wählen Sie einen Kanal aus, um seine Einstellungen zu ändern'));
+      const n=d.channels||1;
+      for(let i=1;i<=n;i++){
+        const c=el('div','card');
+        c.innerHTML=`<div class="gr"><div class="nm">Kanal ${i}</div>`+
+          `<div class="meta">Luxwert : ${LUX[d.cfg.lux]}<br>Timer : ${DUR[d.cfg.time][0]}<br>`+
+          `Melder wird verwendet für : Wenn Bewegung erkannt wird</div></div>`;
+        c.appendChild(el('div','chev','›'));
+        c.onclick=(j=>()=>{state.chan=j;screenDetector();})(i);
+        b.appendChild(c);
+      }
+    } else {
+      const bk=el('button','btnline','‹ Zurück zu den Kanälen'); bk.onclick=()=>{state.chan=null;screenDetector();};
+      b.appendChild(bk);
+      b.appendChild(el('div','grp','Kanal '+state.chan));
+      buildFine(b,d);
+    }
+  } else if(state.tab===1){     // Taster
+    b.appendChild(el('div','sub2','Tastereinstellungen des Melders'));
+    b.appendChild(el('div','hint','Die Tasterkonfiguration wird angezeigt, sobald der Melder sie meldet. (Wird gerade kalibriert.)'));
+  } else if(state.tab===2){     // Feinabstimmung
+    b.appendChild(el('div','sub2','Feinabstimmung des Melders'));
+    buildFine(b,d);
+  } else {                      // Info / Diagnose
+    const mk=(n,v)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${n}</div></div><div class="val">${v||'—'}</div>`; return c; };
+    b.appendChild(mk('Produkt', d.pn||'—'));
+    b.appendChild(mk('MAC', d.address));
+    b.appendChild(mk('Firmware', d.sw));
+    b.appendChild(mk('Fehlerstatus', d.live.error));
+    b.appendChild(mk('Empfangene Telegramme', d.frames.length));
+
+    b.appendChild(el('div','grp','Test-Befehle (Antworten unten im Log)'));
+    const cmds=[
+      ['LED grün an',()=>d.ledGreen()],
+      ['LED aus',()=>d.ledOff()],
+      ['Firmware lesen',()=>d.send(TG.GetSensorSwVersion)],
+      ['Profil lesen',()=>d.send(TG.GetSensorProfile)],
+      ['UserConfig lesen',()=>d.send(TG.GetUserConfig)],
+      ['Fehlerstatus lesen',()=>d.send(TG.GetSensorErrorState)],
+      ['Boot-Status',()=>d.send(TG.ActorBootStateRequest)],
+      ['HW-Revision',()=>d.send(TG.GetHWRevision)],
+    ];
+    cmds.forEach(([n,fn])=>{ const btn=el('button','pilly','Senden'); btn.onclick=()=>{fn();toast('Gesendet: '+n);};
+      b.appendChild(row(IC.gauge,n,null,btn)); });
+
+    b.appendChild(el('div','grp','BLE-Diagnose (Live)'));
+    const dbx=el('div','log'); dbx.id='diagbox'; dbx.textContent=(typeof DIAG!=='undefined'&&DIAG.length)?DIAG.join('\n'):'(warte auf Ereignisse …)';
+    b.appendChild(dbx);
+    const cp=el('button','btnline','Diagnose kopieren'); cp.onclick=()=>{ try{navigator.clipboard.writeText(DIAG.join('\n'));toast('Diagnose kopiert');}catch(e){toast('Kopieren nicht möglich');} };
+    b.appendChild(cp);
+  }
+  s.appendChild(b);
+  const fab=el('button','fab',IC.gear); fab.onclick=()=>{ state.tab=2; state.chan=null; screenDetector(); };
+  s.appendChild(fab);
+}
+const LUX=[20,50,100,150,200,300,400,500,750,1000,1500,2000,'∞'];
+const DUR=[['0 s',0],['15 s',15],['30 s',30],['1 min',60],['2 min',120],['5 min',300],['10 min',600],['15 min',900],['30 min',1800],['1 h',3600],['2 h',7200]];
+const SENS=['Aus','Min','Niedrig','Hoch','Max'];
+function slider(title,val,min,max,fmt,lo,hi,onchange){
+  const c=el('div','card col'); c.innerHTML=`<div class="rowwrap"><div class="nm">${title}</div><div class="val">${fmt(val)}</div></div>`;
+  const sl=el('div','slider'); const inp=document.createElement('input'); inp.type='range'; inp.min=min; inp.max=max; inp.step=1; inp.value=val;
+  inp.oninput=()=>{ c.querySelector('.val').textContent=fmt(+inp.value); };
+  inp.onchange=()=>onchange(+inp.value);
+  sl.appendChild(inp); c.appendChild(sl); c.appendChild(el('div','rng',`<span>${lo}</span><span>${hi}</span>`));
+  return c;
+}
+function buildFine(b,d){
+  d.cfg.lux=d.cfg.lux??5; d.cfg.time=d.cfg.time??6; d.cfg.sens=d.cfg.sens??3;
+  b.appendChild(slider('Luxwert',d.cfg.lux,0,LUX.length-1,i=>LUX[i]+(LUX[i]==='∞'?'':' lx'),'20 lx','2000 · ∞',i=>{d.cfg.lux=i; writeCfg(d);}));
+  b.appendChild(slider('Nachlaufzeit',d.cfg.time,0,DUR.length-1,i=>DUR[i][0],'0 s','2 h',i=>{d.cfg.time=i; writeCfg(d);}));
+  b.appendChild(slider('Empfindlichkeit',d.cfg.sens,0,4,i=>SENS[i],'Aus','Max',i=>{d.cfg.sens=i; writeCfg(d);}));
+  b.appendChild(el('div','hint','§ Schreiben geht über den gekoppelten Kanal. Das genaue UserConfig-Format wird gerade kalibriert; bis dahin werden die Werte als Testtelegramm gesendet.'));
+}
+function writeCfg(d){
+  // vorläufiges SetUserConfig-Testtelegramm (Payload-Format in Kalibrierung)
+  const lux = LUX[d.cfg.lux]==='∞'?65535:LUX[d.cfg.lux];
+  const t = DUR[d.cfg.time][1];
+  const payload=[lux&0xFF,(lux>>8)&0xFF, t&0xFF,(t>>8)&0xFF, d.cfg.sens];
+  d.send(TG.SetUserConfig,payload); toast('Konfiguration gesendet');
+}
+
+/* =================== Boot =================== */
+function initScreens(){
+  const ids=['s-start','s-scan','s-connecting','s-confirm','s-detector','s-demopick','s-democfg','s-urcpick','s-urcctl','s-update'];
+  const app=$('#app'); ids.forEach(id=>{ const d=el('div','screen'+(id==='s-start'?' on':'')); d.id=id; app.appendChild(d); });
+  $('#s-connecting').innerHTML='<div class="body" style="justify-content:center;align-items:center;gap:16px;padding-bottom:120px"><div class="spin"></div><div class="nm">Mit dem Melder verbinden …</div><div class="hint">Bitte kurz warten</div></div>';
+}
+window.nikoBack = function(){
+  if($('#s-start').classList.contains('on'))return false;
+  if($('#s-detector').classList.contains('on')){ if(state.dev)state.dev.disconnect(); backToScan(); return true; }
+  if($('#s-scan').classList.contains('on')){
+    if(state.pending){ try{state.pending.disconnect();}catch(e){} state.pending=null; state.selAddr=null; state.selState=null; renderScan(); return true; }
+    stopScan(); nav('s-start'); return true;
+  }
+  nav('s-start'); return true;
+};
+
+window.addEventListener('DOMContentLoaded',()=>{ initScreens(); screenStart(); });
+
+</script>
+</body></html>
