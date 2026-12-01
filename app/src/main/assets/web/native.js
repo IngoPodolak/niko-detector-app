@@ -26,7 +26,9 @@ const TG = {Login:16,LoginReply:17,FactoryReset:261,FactoryResetReply:262,
   GetWiredPushButtonList:275,GetWiredPushButtonListReply:276,
   GetBLEPushButtonList:289,GetBLEPushButtonListReply:290,
   GetDaliPushButtonList:319,GetDaliPushButtonListReply:320,
-  SetDetectorName:563,SetDetectorNameReply:564,UnixTime:336};
+  SetDetectorName:563,SetDetectorNameReply:564,
+  UnixTime:336,UnixTimeReply:337,
+  CheckPinCodeReply:306,ClrPinCode:309,ClrPinCodeReply:310,SetPinCode:307,SetPinCodeReply:308};
 // DALI-Steuerbefehle (DaliControlCommand)
 const DALI={OFF:0,ON:1,UP:2,DOWN:3,IDENTIFY:4,DIRECT:5};
 const le32=v=>[v&0xFF,(v>>8)&0xFF,(v>>16)&0xFF,(v>>24)&0xFF];
@@ -165,6 +167,14 @@ class NativeDevice {
   daliAssign(short,zone,multi){ this.send(TG.DaliAssignDeviceToZone,[short&0xFF, zone&0xFF, multi?1:0]); }
   // Melder umbenennen: DetectorNameModel{Version=1, Name[15]}
   rename(name){ const b=[]; const s=(name||'').slice(0,14); for(let i=0;i<s.length;i++)b.push(s.charCodeAt(i)&0xFF); while(b.length<15)b.push(0); this.send(TG.SetDetectorName,[1].concat(b)); this.name=s||this.name; }
+  // Uhrzeit stellen: UnixTimeRequest{Version=1, UnixTime(u4 LE, Sekunden seit 1970)}
+  // Risikoarm/reversibel. epoch = Sekunden (UTC). Standard: jetzt.
+  setTime(epoch){ const e = (epoch|0) || Math.floor(Date.now()/1000); this.send(TG.UnixTime,[1].concat(le32(e))); return e; }
+  // PIN PRÜFEN (keine Änderung am Melder): PinCodeRequest{Version=1, pinCodeValue(u2 LE)}
+  checkPin(pin){ const p=(pin|0)&0xFFFF; return this.request(TG.CheckPinCode,[1,p&0xFF,(p>>8)&0xFF],TG.CheckPinCodeReply,2500); }
+  // PIN SETZEN/LÖSCHEN – NUR mit Gerät zum Testen (Lockout-Risiko; Rettung = Werksreset). Entwurf.
+  setPin(pin){ const p=(pin|0)&0xFFFF; return this.request(TG.SetPinCode,[1,p&0xFF,(p>>8)&0xFF],TG.SetPinCodeReply,2500); }
+  clearPin(){ return this.request(TG.ClrPinCode,[1],TG.ClrPinCodeReply,2500); }
   daliHvac(relay){ this.send(TG.DaliHvacControl,[relay&0xFF]); }      // HLK-Relais
   daliCutOff(relay){ this.send(TG.DaliCutOffControl,[relay&0xFF]); }  // Abschalt-Relais
   // Taster-Liste lesen (je nach Familie)

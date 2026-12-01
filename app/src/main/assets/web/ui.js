@@ -322,6 +322,19 @@ function screenDetector(){
     const fw=el('button','btnline','Firmware-Update (Melder) …'); fw.onclick=()=>{ screenFirmware(); nav('s-firmware'); };
     b.appendChild(fw);
 
+    // PIN & Uhrzeit
+    b.appendChild(el('div','grp','PIN &amp; Uhrzeit'));
+    const tb=el('button','btnline','Uhrzeit auf jetzt stellen'); tb.onclick=()=>{ const e=d.setTime(); toast('Zeit gesendet: '+new Date(e*1000).toLocaleString()); };
+    b.appendChild(tb);
+    const pc=el('div','card col'); pc.innerHTML='<div class="nm">PIN</div><div class="meta" style="margin-top:4px">„Prüfen" ändert nichts am Melder. „Setzen/Löschen" sind Entwürfe – nur mit Testmelder nutzen; ein falscher PIN ist nur per Werksreset lösbar.</div>';
+    const pi=document.createElement('input'); pi.type='number'; pi.inputMode='numeric'; pi.placeholder='PIN (z. B. 1234)'; pi.style.cssText='border:1.5px solid #e3e3e3;border-radius:10px;padding:10px;font-size:14px;width:100%;margin-top:8px';
+    pc.appendChild(pi);
+    const pck=el('button','btnline','PIN prüfen'); pck.style.marginTop='8px'; pck.onclick=()=>{ d.checkPin(parseInt(pi.value||'0',10)); toast('PIN-Prüfung gesendet – Antwort im Log'); };
+    pc.appendChild(pck);
+    pc.appendChild(dangerBtn('PIN setzen (Entwurf)','Wirklich PIN setzen?',()=>{ d.setPin(parseInt(pi.value||'0',10)); toast('PIN setzen gesendet'); }));
+    pc.appendChild(dangerBtn('PIN löschen (Entwurf)','PIN wirklich löschen?',()=>{ d.clearPin(); toast('PIN löschen gesendet'); }));
+    b.appendChild(pc);
+
     b.appendChild(el('div','grp','Test-Befehle (Antworten unten im Log)'));
     const cmds=[
       ['LED grün an',()=>d.ledGreen()],
