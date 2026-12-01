@@ -9,6 +9,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 
 class MainActivity : AppCompatActivity() {
@@ -26,6 +28,17 @@ class MainActivity : AppCompatActivity() {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.webViewClient = WebViewClient()
+        web.setBackgroundColor(0xFFF1F1F2.toInt())
+
+        // Edge-to-edge (Android 15+): pad the WebView by the system bars so the
+        // status bar and navigation bar don't cover the content.
+        ViewCompat.setOnApplyWindowInsetsListener(web) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
 
         ble = NikoBle(this) { json -> post(json) }
         updater = Updater(this, lifecycleScope) { json -> post(json) }
