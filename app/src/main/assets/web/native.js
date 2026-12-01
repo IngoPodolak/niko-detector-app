@@ -23,6 +23,8 @@ const TG = {Login:16,LoginReply:17,FactoryReset:261,FactoryResetReply:262,
   DaliZoneControlReply:1064,DaliStatusResult:1057,
   DaliGetZoneAssignmentCount:1088,DaliGetZoneAssignmentCountReply:1089,
   DaliHvacControl:1032,DaliCutOffControl:1031,
+  DaliQueryControlGear:1033,DaliQueryControlGearReply:1067,
+  DaliDeviceControlA:1027,DaliDeviceControlB:1028,DaliDeviceControlC:1029,
   GetWiredPushButtonList:275,GetWiredPushButtonListReply:276,
   GetBLEPushButtonList:289,GetBLEPushButtonListReply:290,
   GetDaliPushButtonList:319,GetDaliPushButtonListReply:320,
@@ -175,6 +177,13 @@ class NativeDevice {
   // PIN SETZEN/LÖSCHEN – NUR mit Gerät zum Testen (Lockout-Risiko; Rettung = Werksreset). Entwurf.
   setPin(pin){ const p=(pin|0)&0xFFFF; return this.request(TG.SetPinCode,[1,p&0xFF,(p>>8)&0xFF],TG.SetPinCodeReply,2500); }
   clearPin(){ return this.request(TG.ClrPinCode,[1],TG.ClrPinCodeReply,2500); }
+  // Geräteliste am Bus lesen (DaliQueryControlGear 1033 → Reply 1067). Antwort roh ins Log.
+  daliQuery(){ return this.request(TG.DaliQueryControlGear,[],TG.DaliQueryControlGearReply,3000); }
+  // Einzelnes Gerät identifizieren/schalten (DaliDeviceControl). Genaue Telegramm-Nr. noch unklar
+  // → wir probieren 1027/1028/1029; welche die Lampe leuchten lässt, ist die richtige (Reply im Log).
+  daliDeviceTry(short,cmd){ const c=cmd===undefined?DALI.IDENTIFY:cmd;
+    const pay=[short&0xFF].concat(le32(c)).concat([0]);
+    [TG.DaliDeviceControlA,TG.DaliDeviceControlB,TG.DaliDeviceControlC].forEach((t,i)=>{ setTimeout(()=>this.send(t,pay), i*600); }); }
   daliHvac(relay){ this.send(TG.DaliHvacControl,[relay&0xFF]); }      // HLK-Relais
   daliCutOff(relay){ this.send(TG.DaliCutOffControl,[relay&0xFF]); }  // Abschalt-Relais
   // Taster-Liste lesen (je nach Familie)

@@ -466,6 +466,19 @@ function buildDali(b,d){
   // Bus-Scan + Leuchte zuweisen
   b.appendChild(el('div','grp','Inbetriebnahme (Test)'));
   b.appendChild(dangerBtn('DALI-Bus scannen / adressieren','Scan starten?',()=>{ d.daliScan(1); toast('DALI-Scan gestartet'); }));
+  // Geräteliste lesen – Rohantwort ins Log, daraus baue ich die „Lampe leuchtet beim Antippen"-Zuweisung
+  const ql=el('button','btnline','Geräteliste lesen (Rohdaten ins Log)'); ql.onclick=()=>{ toast('Lese Geräteliste …'); d.daliQuery().then(p=>{ if(p){ d.gear=p.payload.slice(); toast('Antwort erhalten – siehe Info-Log'); } else toast('keine Antwort'); if($('#s-detector').classList.contains('on'))screenDetector(); }); };
+  b.appendChild(ql);
+  if(d.gear){ b.appendChild(el('div','log', hex(d.gear))); }
+  // Einzel-Gerät identifizieren (Lampe leuchtet) – Telegramm-Nr. wird am Log bestätigt
+  const idc=el('div','card col'); idc.innerHTML='<div class="nm">Gerät identifizieren (Lampe leuchtet)</div><div class="meta" style="margin-top:4px">Kurzadresse eingeben → die Leuchte sollte reagieren. Probiert 3 Telegramm-Varianten; welche wirkt, steht im Log.</div>';
+  const ia=document.createElement('input'); ia.type='number'; ia.placeholder='Kurzadresse (z. B. 0)'; ia.style.cssText='border:1.5px solid #e3e3e3;border-radius:10px;padding:9px;font-size:13px;width:100%;margin-top:8px';
+  idc.appendChild(ia);
+  const iw=el('div','rowwrap'); iw.style.gap='6px'; iw.style.marginTop='8px';
+  const ib=el('button','pilly','Identifizieren'); ib.onclick=()=>{ const s=parseInt(ia.value); if(isNaN(s)){toast('Kurzadresse?');return;} d.daliDeviceTry(s,4); toast('Identify an '+s+' (3 Varianten)'); };
+  const ion=el('button','pilly','Ein'); ion.style.background='#eee'; ion.onclick=()=>{ const s=parseInt(ia.value); if(isNaN(s)){toast('Kurzadresse?');return;} d.daliDeviceTry(s,1); toast('Ein an '+s); };
+  const iof=el('button','pilly','Aus'); iof.style.background='#eee'; iof.onclick=()=>{ const s=parseInt(ia.value); if(isNaN(s)){toast('Kurzadresse?');return;} d.daliDeviceTry(s,0); toast('Aus an '+s); };
+  iw.appendChild(ib); iw.appendChild(ion); iw.appendChild(iof); idc.appendChild(iw); b.appendChild(idc);
   const asg=el('div','card col'); asg.innerHTML='<div class="nm">Leuchte einer Zone zuweisen</div><div class="meta" style="margin-top:4px">Kurzadresse (0–63) und Zone (1–5).</div>';
   const sa=document.createElement('input'); sa.type='number'; sa.placeholder='Kurzadresse'; sa.style.cssText='border:1.5px solid #e3e3e3;border-radius:10px;padding:9px;font-size:13px;width:100%;margin-top:8px';
   const zn=document.createElement('input'); zn.type='number'; zn.placeholder='Zone (1-5)'; zn.style.cssText=sa.style.cssText;
