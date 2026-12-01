@@ -37,12 +37,14 @@ class NikoBle(private val ctx: Context, private val emit: (String) -> Unit) {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val dev = result.device
             val uuids = result.scanRecord?.serviceUuids?.map { it.uuid.toString() } ?: emptyList()
+            val raw = result.scanRecord?.bytes?.let { bytesToHex(it) } ?: ""
             event(JSONObject().apply {
                 put("type", "scan")
                 put("address", dev.address)
                 put("name", dev.name ?: result.scanRecord?.deviceName ?: "")
                 put("rssi", result.rssi)
                 put("uuids", JSONArray(uuids))
+                put("raw", raw)
             })
         }
         override fun onScanFailed(errorCode: Int) {

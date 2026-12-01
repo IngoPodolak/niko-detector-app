@@ -97,3 +97,8 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 .kv{display:flex;align-items:center;gap:13px;padding:2px 0}
 .rowwrap{display:flex;align-items:center;gap:13px}
 .grp{font-size:11px;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:.5px;margin:6px 2px -2px}
+.greenlens{width:84px;height:84px;border-radius:50%;margin:6px auto 0;
+  background:radial-gradient(circle at 42% 38%, #9dffb0, #2fb457 55%, #1c7d3c 100%);
+  box-shadow:0 0 0 8px rgba(47,180,87,.15),0 0 26px 4px rgba(47,180,87,.55);
+  animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 8px rgba(47,180,87,.15),0 0 20px 2px rgba(47,180,87,.45)}50%{box-shadow:0 0 0 12px rgba(47,180,87,.10),0 0 30px 6px rgba(47,180,87,.65)}}

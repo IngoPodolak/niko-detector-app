@@ -35,6 +35,22 @@ function parseTelegram(bytes){
 const hex = a => Array.from(a).map(b=>b.toString(16).padStart(2,'0')).join('');
 const unhex = h => { const o=[]; for(let i=0;i<h.length;i+=2)o.push(parseInt(h.substr(i,2),16)); return o; };
 
+/* ---- Advertisement parsen (Niko-Manufacturer-Record 0xFF + Flags 0xAA) ---- */
+// Manufacturer-Daten: [MAC 0-5][DetectorId 6][Name/ProductNr ab 7, ASCII][IsLocked 16]
+function parseAdv(rawHex){
+  if(!rawHex) return null;
+  const b=unhex(rawHex); let i=0; let mfg=null, aa=null;
+  while(i<b.length){ const len=b[i]; if(len===0)break; const type=b[i+1];
+    const data=b.slice(i+2, i+1+len);
+    if(type===0xFF) mfg=data; if(type===0xAA) aa=data; i+=len+1; }
+  if(!mfg) return null;
+  const ascii=mfg.map(x=>(x>=32&&x<127)?String.fromCharCode(x):' ').join('');
+  const pn=(ascii.match(/\d{3}-\d{6}/)||[])[0]||null;
+  return { detectorId: mfg.length>6?mfg[6]:null, productNumber: pn,
+           locked: mfg.length>16?mfg[16]===1:false,
+           connectable: aa? (aa[0]===0) : true, mfg };
+}
+
 /* ---- Native-Event-Bus ---- */
 const bus = {}; // type -> [handlers]
 function on(type,fn){ (bus[type]=bus[type]||[]).push(fn); }
@@ -54,8 +70,7 @@ class NativeDevice {
         res(this);
       };
       on('connected',onConn);
-      NikoNative.connect(this.address);
-      NikoNative.bond(this.address);
+      NikoNative.connect(this.address); // kein Bonding – wie die Original-App
     });
   }
   send(type,payload=[]){ NikoNative.write(this.address, PROTO.write, hex(buildTelegram(type,payload))); }
