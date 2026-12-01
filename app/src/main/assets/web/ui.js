@@ -733,7 +733,7 @@ function openDaliWizard(d){
         `<div class="dz-note">Über ⏻ leuchtet genau diese Leuchte – so sehen Sie im Raum, welche Lampe welche Adresse ist. Format der automatischen Liste bestätige ich anhand des „Liste lesen“-Logs.</div></div>`+
         `<button class="dz-btn" id="zdone">Fertig</button>`;
       ov.querySelector('#scan').onclick=()=>{ toast('Lese Geräte-Datenbank …'); daliEnumerate(d,()=>{ toast((d.gearList?d.gearList.length:0)+' Gerät(e) gefunden'); render(); }); };
-      const cm=ov.querySelector('#commission'); if(cm) cm.onclick=()=>{ toast('Kommissionierung läuft (einige Sekunden) …'); d.daliCommission(1).then(()=>{ daliEnumerate(d,()=>{ toast((d.gearList?d.gearList.length:0)+' Gerät(e)'); render(); }); }); };
+      const cm=ov.querySelector('#commission'); if(cm) cm.onclick=()=>{ toast('Kommissionierung läuft (einige Sekunden) …'); d.daliCommission(1).then(()=>{ setTimeout(()=>daliEnumerate(d,()=>{ toast((d.gearList?d.gearList.length:0)+' Gerät(e)'); render(); }),4000); }); };
       const idEl=ov.querySelector('#idf'); if(idEl) idEl.onclick=()=>{ const s=parseInt(ov.querySelector('#adr').value); if(isNaN(s)){toast('Kurzadresse?');return;} d.daliDeviceCtrl(s,4,0); toast('Identify an A'+s); };
       const addEl=ov.querySelector('#addz'); if(addEl) addEl.onclick=()=>{ const s=parseInt(ov.querySelector('#adr').value); if(isNaN(s)){toast('Kurzadresse?');return;} if(list.indexOf(s)<0)list.push(s); d.daliAssign(s,zn,k==='muz'); toast('A'+s+' → '+zoneLabel(k)); render(); };
       ov.querySelectorAll('[data-id]').forEach(e=>e.onclick=()=>{ const s=+e.dataset.id; d.daliDeviceCtrl(s,4,0); toast('Identify an A'+s); });
