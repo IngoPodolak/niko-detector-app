@@ -15,14 +15,23 @@ android {
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
     }
 
+    signingConfigs {
+        create("niko") {
+            storeFile = file("niko.keystore")
+            storePassword = "nikopass"
+            keyAlias = "niko"
+            keyPassword = "nikopass"
+        }
+    }
+
     buildTypes {
         getByName("debug") {
             isMinifyEnabled = false
         }
         getByName("release") {
             isMinifyEnabled = false
-            // Signed with the debug key so the APK installs without a Play account.
-            signingConfig = signingConfigs.getByName("debug")
+            // Fixed signing key so in-app updates install over previous versions.
+            signingConfig = signingConfigs.getByName("niko")
         }
     }
     compileOptions {
