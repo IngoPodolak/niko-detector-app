@@ -183,7 +183,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-01 18:39 UTC";</script>
+<script>window.__BUNDLE__="2026-12-01 18:44 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -1285,11 +1285,13 @@ function openDaliWizard(d){
       ov.innerHTML=head('Geräte für '+zoneLabel(k)+' wählen')+
         `<div class="dz-body"><div class="dz-card" style="border-color:#F2C200"><div class="dz-ci" style="background:#2a2708">▦</div><div class="dz-cg"><div class="dz-cn">${zoneLabel(k)}</div></div></div>`+
         `<button class="dz-btn" style="position:static;transform:none;width:100%;margin:4px 0 2px;background:#1C1C20;color:#fff;border:1px solid #2C2C31;font-size:13px" id="scan">Geräte am Bus suchen / Liste lesen</button>`+
+        ((d.dbRaw && (!d.gearList||!d.gearList.length))?`<div class="dz-note" style="color:#d9a53a">0 Geräte in der Datenbank – falls DALI-Leuchten angeschlossen sind, zuerst kommissionieren:</div><button class="dz-btn" style="position:static;transform:none;width:100%;margin:6px 0 2px;background:#3a2a0a;color:#F2C200;border:1px solid #5a4410;font-size:13px" id="commission">DALI neu kommissionieren</button>`:'')+
         (d.dbRaw?`<div class="dz-log">DB: ${hex(d.dbRaw)}${d.gearList?' · '+d.gearList.length+' Gerät(e)':''}</div>`:'')+
         dev+assigned+
         `<div class="dz-note">Über ⏻ leuchtet genau diese Leuchte – so sehen Sie im Raum, welche Lampe welche Adresse ist. Format der automatischen Liste bestätige ich anhand des „Liste lesen“-Logs.</div></div>`+
         `<button class="dz-btn" id="zdone">Fertig</button>`;
       ov.querySelector('#scan').onclick=()=>{ toast('Lese Geräte-Datenbank …'); daliEnumerate(d,()=>{ toast((d.gearList?d.gearList.length:0)+' Gerät(e) gefunden'); render(); }); };
+      const cm=ov.querySelector('#commission'); if(cm) cm.onclick=()=>{ toast('Kommissionierung läuft (einige Sekunden) …'); d.daliCommission(1).then(()=>{ daliEnumerate(d,()=>{ toast((d.gearList?d.gearList.length:0)+' Gerät(e)'); render(); }); }); };
       const idEl=ov.querySelector('#idf'); if(idEl) idEl.onclick=()=>{ const s=parseInt(ov.querySelector('#adr').value); if(isNaN(s)){toast('Kurzadresse?');return;} d.daliDeviceCtrl(s,4,0); toast('Identify an A'+s); };
       const addEl=ov.querySelector('#addz'); if(addEl) addEl.onclick=()=>{ const s=parseInt(ov.querySelector('#adr').value); if(isNaN(s)){toast('Kurzadresse?');return;} if(list.indexOf(s)<0)list.push(s); d.daliAssign(s,zn,k==='muz'); toast('A'+s+' → '+zoneLabel(k)); render(); };
       ov.querySelectorAll('[data-id]').forEach(e=>e.onclick=()=>{ const s=+e.dataset.id; d.daliDeviceCtrl(s,4,0); toast('Identify an A'+s); });
