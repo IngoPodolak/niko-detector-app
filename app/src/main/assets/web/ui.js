@@ -263,8 +263,19 @@ function screenDetector(){
       buildFine(b,d,state.chan);
     }
   } else if(state.tab===1){     // Taster
-    b.appendChild(el('div','sub2','Tastereinstellungen des Melders'));
-    b.appendChild(el('div','hint','Die Tasterkonfiguration wird angezeigt, sobald der Melder sie meldet. (Wird gerade kalibriert.)'));
+    b.appendChild(el('div','sub2','Angeschlossene Taster ('+(d.isDali?'DALI':'BLE/verdrahtet')+')'));
+    const tbox=el('div'); b.appendChild(tbox);
+    const renderBtns=()=>{ tbox.innerHTML='';
+      if(d.buttons){ const p=d.buttons; const ver=p[0];
+        tbox.appendChild(row(IC.remote,'Konfig-Version', String(ver), '', null,false));
+        // 4 Taster – je nach Familie unterschiedlich lang; roh anzeigen
+        tbox.appendChild(el('div','grp','Rohdaten (zum Kalibrieren)'));
+        tbox.appendChild(el('div','log', hex(p)));
+      } else tbox.appendChild(el('div','hint','Noch nicht gelesen.')); };
+    renderBtns();
+    const rb=el('button','done','Taster-Liste lesen'); rb.onclick=()=>{ toast('Lese …'); d.readButtons().then(p=>{ if(p){d.buttons=p.payload.slice();} renderBtns(); if(!p)toast('keine Antwort'); }); };
+    b.appendChild(rb);
+    b.appendChild(el('div','hint','Taster-Liste wird ausgelesen und roh angezeigt. Das editierbare Tasterformat (je 4 Taster mit Funktion) baue ich aus, sobald wir die Rohdaten eines belegten Melders gesehen haben.'));
   } else if(state.tab===2){     // Feinabstimmung ODER DALI
     if(d.isDali){ buildDali(b,d); }
     else { b.appendChild(el('div','sub2','Feinabstimmung des Melders')); buildFine(b,d,1); }
@@ -301,6 +312,11 @@ function screenDetector(){
     b.appendChild(el('div','hint','Helligkeit = am Melder gemessener Tageslichtwert. „Ein/Aus" überbrückt das Relais manuell zum Testen; der Melder kehrt danach in seinen Automatikbetrieb zurück. Werte/Kanäle kalibriere ich bei Bedarf nach.'));
 
     b.appendChild(el('div','grp','Aktionen'));
+    // Melder umbenennen
+    const nm=el('div','card col'); nm.innerHTML='<div class="nm">Melder umbenennen</div><div class="meta" style="margin-top:4px">Max. 14 Zeichen (z. B. zum Markieren nach dem Firmware-Update).</div>';
+    const ni=document.createElement('input'); ni.type='text'; ni.maxLength=14; ni.value=(d.name&&d.name.length<=14?d.name:''); ni.placeholder='Name'; ni.style.cssText='border:1.5px solid #e3e3e3;border-radius:10px;padding:10px;font-size:14px;width:100%;margin-top:8px';
+    const nb=el('button','btnline','Namen speichern'); nb.style.marginTop='8px'; nb.onclick=()=>{ if(!ni.value.trim()){toast('Bitte Namen eingeben');return;} d.rename(ni.value.trim()); toast('Name gesendet'); };
+    nm.appendChild(ni); nm.appendChild(nb); b.appendChild(nm);
     b.appendChild(dangerBtn('Melder neu starten','Neustart bestätigen',()=>{ d.send(TG.RestartDetector); toast('Neustart gesendet'); }));
     b.appendChild(dangerBtn('Auf Werkseinstellung zurücksetzen','Wirklich zurücksetzen?',()=>{ d.send(TG.FactoryReset,[5]); toast('Zurücksetzen gesendet'); }));
     const fw=el('button','btnline','Firmware-Update (Melder) …'); fw.onclick=()=>{ screenFirmware(); nav('s-firmware'); };
@@ -375,7 +391,21 @@ function buildFine(b,d,ch){
     i=>{ u16w(d.userCfg, zb+ZC.offpir, DUR[i][1]); sendCfg(d); }));
   b.appendChild(slider('Empfindlichkeit', sens, 0, 4, i=>SENS[i], 'Aus','Max',
     i=>{ d.userCfg[8]=i; d.userCfg[9]=i; d.userCfg[10]=i; sendCfg(d); }));
-  b.appendChild(el('div','hint','Werte werden live aus dem Melder gelesen und beim Ändern per SetUserConfig in den Melder geschrieben.'));
+
+  // Erweitert: Dimmlevel (0–100 %) und zusätzliche Zeiten pro Zone
+  b.appendChild(el('div','grp','Erweitert · Dimmlevel & Zeiten'));
+  const lvl=(name,off)=>{ const v=Math.min(d.userCfg[zb+off]||0,100);
+    b.appendChild(slider(name, v, 0,100, i=>i+' %','0 %','100 %', i=>{ d.userCfg[zb+off]=i; sendCfg(d); })); };
+  lvl('Präsenz-Dimmlevel', 23);
+  lvl('Nicht-Präsenz-Level', 24);
+  lvl('Orientierungs-Level', 25);
+  lvl('Einschalt-Level', 26);
+  const dly=(name,off)=>{ const sec=u16r(d.userCfg, zb+off);
+    b.appendChild(slider(name, nearest(DUR.map(x=>x[1]),sec), 0,DUR.length-1, i=>DUR[i][0],'0 s','2 h', i=>{ u16w(d.userCfg, zb+off, DUR[i][1]); sendCfg(d); })); };
+  dly('Orientierungszeit', 9);
+  dly('Einschaltverzögerung', 11);
+
+  b.appendChild(el('div','hint','Werte werden live aus dem Melder gelesen und beim Ändern per SetUserConfig geschrieben. Dimmlevel wirken v. a. bei DALI-Meldern.'));
 }
 function sendCfg(d){ if(!d.userCfg)return; d.send(TG.SetUserConfig, d.userCfg.slice());
   toast('Einstellung gespeichert'); setTimeout(()=>d.request(TG.GetUserConfig,[],TG.GetUserConfigReply,2500).then(()=>{ if($('#s-detector').classList.contains('on'))screenDetector(); }),400); }
@@ -415,7 +445,17 @@ function buildDali(b,d){
   const ab=el('button','btnline','Zuweisen'); ab.onclick=()=>{ const s=parseInt(sa.value),z=parseInt(zn.value); if(isNaN(s)||isNaN(z)){toast('Bitte Adresse und Zone');return;} d.daliAssign(s,z,false); toast('Zugewiesen: '+s+' → Zone '+z); };
   asg.appendChild(ab); b.appendChild(asg);
 
-  b.appendChild(el('div','hint','Erster DALI-Entwurf aus dem Protokoll. Bitte vorsichtig an deinem DALI-2-Melder testen – Zonen-Steuerung und Zuweisung wirken auf echte Leuchten. Antworten stehen im Diagnose-Log (Info-Tab). Werte justiere ich per „Neu laden" nach.'));
+  // HLK / Abschalt-Relais
+  b.appendChild(el('div','grp','HLK & Abschalt-Relais (Test)'));
+  const relayRow=(name,fn)=>{ const c=el('div','card'); c.innerHTML=`<div class="gr"><div class="nm">${name}</div></div>`;
+    const w=el('div','rowwrap'); w.style.gap='6px';
+    const on=el('button','pilly','Ein'); on.onclick=()=>{fn(1);toast(name+' ein');};
+    const off=el('button','pilly','Aus'); off.style.background='#eee'; off.onclick=()=>{fn(0);toast(name+' aus');};
+    w.appendChild(on); w.appendChild(off); c.appendChild(w); b.appendChild(c); };
+  relayRow('HLK-Relais', r=>d.daliHvac(r));
+  relayRow('Abschalt-Relais', r=>d.daliCutOff(r));
+
+  b.appendChild(el('div','hint','Erster DALI-Entwurf aus dem Protokoll. Bitte vorsichtig an deinem DALI-2-Melder testen – Zonen-Steuerung, Zuweisung und Relais wirken auf echte Leuchten/Geräte. Antworten stehen im Diagnose-Log (Info-Tab). Werte justiere ich per „Neu laden" nach.'));
 }
 
 /* Zweistufiger „Gefahr"-Button (ohne Browser-Dialog) */

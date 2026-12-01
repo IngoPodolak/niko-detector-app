@@ -21,7 +21,12 @@ const TG = {Login:16,LoginReply:17,FactoryReset:261,FactoryResetReply:262,
   DaliCommissioning:1024,DaliAutoScan:1025,DaliAssignDeviceToZone:1026,
   DaliZoneControl:1030,DaliQueryControlGear:1033,DaliAutoScanReply:1059,
   DaliZoneControlReply:1064,DaliStatusResult:1057,
-  DaliGetZoneAssignmentCount:1088,DaliGetZoneAssignmentCountReply:1089};
+  DaliGetZoneAssignmentCount:1088,DaliGetZoneAssignmentCountReply:1089,
+  DaliHvacControl:1032,DaliCutOffControl:1031,
+  GetWiredPushButtonList:275,GetWiredPushButtonListReply:276,
+  GetBLEPushButtonList:289,GetBLEPushButtonListReply:290,
+  GetDaliPushButtonList:319,GetDaliPushButtonListReply:320,
+  SetDetectorName:563,SetDetectorNameReply:564,UnixTime:336};
 // DALI-Steuerbefehle (DaliControlCommand)
 const DALI={OFF:0,ON:1,UP:2,DOWN:3,IDENTIFY:4,DIRECT:5};
 const le32=v=>[v&0xFF,(v>>8)&0xFF,(v>>16)&0xFF,(v>>24)&0xFF];
@@ -158,6 +163,14 @@ class NativeDevice {
   daliZone(zone,cmd,level){ this.send(TG.DaliZoneControl, le32(zone).concat(le32(cmd)).concat([level&0xFF])); }
   // DaliAssignDeviceToZone{ShortAddress(u1), Zone(u1), MultiZone(u1)}
   daliAssign(short,zone,multi){ this.send(TG.DaliAssignDeviceToZone,[short&0xFF, zone&0xFF, multi?1:0]); }
+  // Melder umbenennen: DetectorNameModel{Version=1, Name[15]}
+  rename(name){ const b=[]; const s=(name||'').slice(0,14); for(let i=0;i<s.length;i++)b.push(s.charCodeAt(i)&0xFF); while(b.length<15)b.push(0); this.send(TG.SetDetectorName,[1].concat(b)); this.name=s||this.name; }
+  daliHvac(relay){ this.send(TG.DaliHvacControl,[relay&0xFF]); }      // HLK-Relais
+  daliCutOff(relay){ this.send(TG.DaliCutOffControl,[relay&0xFF]); }  // Abschalt-Relais
+  // Taster-Liste lesen (je nach Familie)
+  readButtons(){ const t = this.isDali ? [TG.GetDaliPushButtonList,TG.GetDaliPushButtonListReply]
+      : [TG.GetBLEPushButtonList,TG.GetBLEPushButtonListReply];
+    return this.request(t[0],[],t[1],2500); }
   ledGreen(){ this.send(TG.LEDPing,[2,1]); }   // LEDPing: ledColour=2 (Grün), ledCommand=1 (An)
   ledOff(){ this.send(TG.LEDPing,[2,0]); }      // Grün aus
   // Ausblinken zum Identifizieren: LED mehrfach aus/an, danach wieder grün
