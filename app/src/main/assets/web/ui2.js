@@ -46,12 +46,6 @@ function screenDemoPick(){
         nav('s-detector'); screenDetector(); }));
     });
   });
-  // Universal RC (SG360/SG300)
-  b.appendChild(el('div','grp','Universal RC (SG360/SG300)'));
-  SG360.slice(0,10).forEach(pr=>{ const tech=pr.color==='812d00'?'DALI':'RC';
-    b.appendChild(row(IC.remote,pr.de,pr.nr+' · '+tech,'›',()=>{
-      state.demoMode=true; state.urc=demoUrc(); state.urcProduct=pr; state.urcTab=0;
-      nav('s-urcctl'); screenUrcCtl(); })); });
   s.appendChild(b);
 }
 function screenDemoCfg(){
