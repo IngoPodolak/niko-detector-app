@@ -209,7 +209,8 @@ function confirmConnect(){
   // Melderdaten nacheinander auslesen (einzeln, mit Warten auf Antwort)
   dev.readAll().then(()=>{ if(state.dev===dev && $('#s-detector').classList.contains('on')) screenDetector(); });
 }
-function backToScan(){ state.selAddr=null; state.selState=null; state.pending=null; state.dev=null; state.chan=null;
+function backToScan(){ if(state.demoMode){ state.demoMode=false; state.dev=null; state.chan=null; nav('s-demopick'); screenDemoPick(); return; }
+  state.selAddr=null; state.selState=null; state.pending=null; state.dev=null; state.chan=null;
   state.scan={}; nav('s-scan'); renderScan(); if(NATIVE){ try{NikoNative.startScan();}catch(e){} } }
 
 /* Notify/Bond/Disconnect global */
@@ -248,7 +249,8 @@ function screenDetector(){
   s.appendChild(topBar(d.name,{x:()=>{d.disconnect();backToScan();},tabs,activeTab:state.tab,
     onTab:i=>{state.tab=i; state.chan=null; screenDetector();}}));
   const b=el('div','body');
-  if(!d.connected) b.appendChild(el('div','banner r','Verbindung getrennt – zurück zur Übersicht'));
+  if(state.demoMode) b.appendChild(el('div','banner','🧪 Demo · simulierte Werte, Senden ohne Wirkung'));
+  else if(!d.connected) b.appendChild(el('div','banner r','Verbindung getrennt – zurück zur Übersicht'));
 
   if(state.tab===0){            // Kanäle
     if(state.chan==null){
@@ -628,7 +630,7 @@ window.nikoBack = function(){
   if($('#s-login').classList.contains('on'))return false;
   if($('#s-start').classList.contains('on'))return false;
   if($('#s-detector').classList.contains('on')){ if(state.dev)state.dev.disconnect(); backToScan(); return true; }
-  if($('#s-urcctl').classList.contains('on')){ nav('s-urcpick'); return true; }
+  if($('#s-urcctl').classList.contains('on')){ if(state.demoMode){state.demoMode=false;nav('s-demopick');screenDemoPick();}else nav('s-urcpick'); return true; }
   if($('#s-urcpick').classList.contains('on')){ try{if(state.urc){state.urc.disconnect();state.urc=null;}}catch(e){} nav('s-start'); return true; }
   if($('#s-scan').classList.contains('on')){
     if(state.pending){ try{state.pending.disconnect();}catch(e){} state.pending=null; state.selAddr=null; state.selState=null; renderScan(); return true; }

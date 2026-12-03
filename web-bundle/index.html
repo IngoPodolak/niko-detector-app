@@ -213,7 +213,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-03 10:11 UTC";</script>
+<script>window.__BUNDLE__="2026-12-03 14:45 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -482,21 +482,55 @@ const DETECTORS=[{"id":1,"name":"353-600021","fam":"230VDectector","type":"detec
 const SG360=[{"type":30,"nr":26003,"grp":"Detectors Ceiling","color":"812d00","de":"SG360 DALI Master 16m"},{"type":31,"nr":41657,"grp":"Detectors Ceiling","color":"812d00","de":"SG360 DALI Master A-Basic"},{"type":32,"nr":41751,"grp":"Detectors Ceiling","color":"812d00","de":"SG360 DALI Master A-Comfort AP"},{"type":33,"nr":41721,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master Duo 24m"},{"type":0,"nr":25475,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Dualtec Master"},{"type":3,"nr":25466,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master 30m"},{"type":4,"nr":25467,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master RA 30m"},{"type":5,"nr":25456,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master 16m"},{"type":6,"nr":25457,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master RA 16m"},{"type":7,"nr":25451,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master PF 16m"},{"type":8,"nr":25463,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz Master PF RA 16m"},{"type":10,"nr":25465,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz RA 30m"},{"type":9,"nr":25470,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz 30m"},{"type":11,"nr":25450,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Plus Präsenz 16m"},{"type":12,"nr":25460,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Plus Präsenz RA 16m"},{"type":14,"nr":25471,"grp":"Detectors Ceiling","color":"0090d7","de":"Hokuspokus Präsenz DA"},{"type":13,"nr":25478,"grp":"Detectors Ceiling","color":"0090d7","de":"Hokuspokus Präsenz"},{"type":15,"nr":25170,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz EB"},{"type":36,"nr":25468,"grp":"Detectors Ceiling","color":"0090d7","de":"SG360 Präsenz 24V, 16 m"},{"type":19,"nr":25050,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Premium AP"},{"type":17,"nr":25060,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Premium UP"},{"type":18,"nr":25065,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Premium UP RA"},{"type":20,"nr":25000,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Plus"},{"type":21,"nr":25340,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Plus RA"},{"type":22,"nr":25005,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Korridor"},{"type":16,"nr":25480,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Mini"},{"type":37,"nr":25500,"grp":"Detectors Ceiling","color":"0069b3","de":"SG360 Plus 24V, 16 m"},{"type":34,"nr":25380,"grp":"Wall Switch","color":"4faee4","de":"SG180 Präsenz Master"},{"type":35,"nr":25384,"grp":"Wall Switch","color":"4faee4","de":"SG180 Zero Standbyy"},{"type":24,"nr":25210,"grp":"Detectors Wall","color":"4faee4","de":"SG300 Präsenz UP"},{"type":23,"nr":25395,"grp":"Detectors Wall","color":"4faee4","de":"SG300 Präsenz UP Max"},{"type":28,"nr":25100,"grp":"Detectors Wall","color":"4faee4","de":"SG300 WM IR"},{"type":26,"nr":25230,"grp":"Detectors Wall","color":"4faee4","de":"SG300 UP IP55"},{"type":27,"nr":25235,"grp":"Detectors Wall","color":"4faee4","de":"SG300 AP IP55"},{"type":25,"nr":25290,"grp":"Detectors Wall","color":"4faee4","de":"SG300 UP"},{"type":29,"nr":25490,"grp":"Detectors Wall","color":"4faee4","de":"SG300 Mini-Wall"},{"type":38,"nr":25393,"grp":"Detectors Wall","color":"4faee4","de":"SG300 Präsenz UP PMI"},{"type":39,"nr":26250,"grp":"Detectors Outdoor","color":"01737e","de":"SG2100 IR"},{"type":2,"nr":26450,"grp":"Detectors Outdoor","color":"01737e","de":"SG3100"},{"type":40,"nr":24110,"grp":"Detectors Outdoor","color":"01737e","de":"SG3100 24V"},{"type":1,"nr":26550,"grp":"Detectors Outdoor","color":"01737e","de":"SG4000-120"},{"type":1,"nr":26560,"grp":"Detectors Outdoor","color":"01737e","de":"SG4000-240"},{"type":1,"nr":26570,"grp":"Detectors Outdoor","color":"01737e","de":"SG4000-300"}];
 
 /* =================== Demo =================== */
+// Beispiel-UserConfig (echte P48MR-Rohdaten aus dem Test)
+const DEMO_CFG='0dff00000a090000010101e803e803e02e317578005802580271000084038403ffff1e00080701003d019a0296007e02553c142071000084038403ffff5802000001005a002503f401b9002814146471000084038403ffff5802000000003b002f03f40178002814146471000084038403ffff58020000000032003903f4013c002814146470000084038403ffff580200000000c8000100f401000028141464';
+function demoButtons(){ let s='03'; for(let g=0;g<4;g++){ s+='0000000000ff'.repeat(3)+'0000000000ffff'; } return unhex(s); }
+function demoDetector(ent){
+  const dev=new NativeDevice('DEMO-'+ent.name, ent.short);
+  dev.demo=true; dev.fam=ent.fam; dev.isDali=/dali/i.test(ent.fam||'');
+  dev.pn=ent.name; dev.channels=(ent.out==='twoChannel'?2:1);
+  dev.connected=true; dev.bond='demo';
+  dev.sw='pp: 02.18 Boot: 6.02 BLE: 3.6.6.393'; dev.hw='DEMO 01 00 05 0a';
+  dev.userCfg=unhex(DEMO_CFG); dev.live={error:'Kein Fehler'}; dev.buttons=demoButtons();
+  // no-op Sendeweg
+  dev.send=()=>{}; dev.write=()=>{}; dev.request=()=>Promise.resolve(null);
+  dev.connect=()=>{}; dev.disconnect=()=>{}; dev.closeWithLedOff=()=>{}; dev.readAll=()=>Promise.resolve();
+  if(dev.isDali){ dev.daliZones=[1,1,0,0,0]; dev.dbRaw=[0,0,2];
+    dev.gearList=[{addr:0,type:'Farbsteuerung'},{addr:1,type:'Farbsteuerung'}];
+    dev.daliDbCount=()=>Promise.resolve({payload:[0,0,2]});
+    dev.daliDeviceType=()=>Promise.resolve({payload:[0,8,0xfe]}); }
+  return dev;
+}
+function demoUrc(){
+  const u=new NativeUrc('DEMO-URC','Universal RC'); u.demo=true; u.connected=true; u.log=[];
+  u.sendCommand=(c,p)=>{ const t=new Date().toTimeString().slice(0,8);
+    u.log.unshift(t+'  DEMO cmd='+c+(p?'/'+p:'')); if(u.log.length>30)u.log.pop();
+    try{const l=document.getElementById('urclog'); if(l)l.textContent=u.log.join('\n');}catch(e){} };
+  u.disconnect=()=>{}; return u;
+}
 function screenDemoPick(){
   const s=$('#s-demopick'); s.innerHTML='';
-  s.appendChild(topBar('Demo-Modus',{x:()=>nav('s-start'),sub:'Meldertyp wählen · kein Gerät nötig'}));
+  s.appendChild(topBar('Demo-Modus',{x:()=>{state.demoMode=false;nav('s-start');},sub:'Melder wählen · wie am echten Gerät, nur simuliert'}));
   const b=el('div','body');
-  b.appendChild(el('div','banner','🧪 Alles simuliert wie am echten Melder'));
-  const groups={'230VDectector':'230 V Melder','dali2Detector':'DALI-2 Melder','dali2DetectorBMS':'DALI-2 BMS'};
+  b.appendChild(el('div','banner','🧪 Dieselben Menüs wie bei echter Verbindung'));
+  const groups={'230VDectector':'230-V-Melder','dali2Detector':'DALI-2-Melder','dali2DetectorBMS':'DALI-2 BMS'};
   const seen=new Set();
   Object.keys(groups).forEach(g=>{
     const list=DETECTORS.filter(d=>d.fam===g); if(!list.length)return;
     b.appendChild(el('div','grp',groups[g]));
-    list.forEach(d=>{ const key=d.short+d.out; if(seen.has(key))return; seen.add(key);
-      const typ=d.type.replace('detectorType','');
-      b.appendChild(row(IC.det,d.short+' · '+typ,d.name+(d.out?' · '+d.out:''),'›',()=>{ state.demo={det:d,cfg:{lux:5,time:6,sens:3},live:{active:true,lux:410}}; state.tab=0; screenDemoCfg(); nav('s-democfg'); }));
+    list.forEach(ent=>{ const key=ent.short+ent.out; if(seen.has(key))return; seen.add(key);
+      const typ=ent.type.replace('detectorType','')+(ent.out?' · '+ent.out:'');
+      b.appendChild(row(IC.det,ent.short+' · '+typ,ent.name,'›',()=>{
+        state.demoMode=true; state.dev=demoDetector(ent); state.tab=0; state.chan=null;
+        nav('s-detector'); screenDetector(); }));
     });
   });
+  // Universal RC (SG360/SG300)
+  b.appendChild(el('div','grp','Universal RC (SG360/SG300)'));
+  SG360.slice(0,10).forEach(pr=>{ const tech=pr.color==='812d00'?'DALI':'RC';
+    b.appendChild(row(IC.remote,pr.de,pr.nr+' · '+tech,'›',()=>{
+      state.demoMode=true; state.urc=demoUrc(); state.urcProduct=pr; state.urcTab=0;
+      nav('s-urcctl'); screenUrcCtl(); })); });
   s.appendChild(b);
 }
 function screenDemoCfg(){
@@ -595,8 +629,9 @@ function screenUrcPick(){
 function screenUrcCtl(){
   const p=state.urcProduct; const s=$('#s-urcctl'); s.innerHTML='';
   const tabs=['Bedienung','Konfiguration','Status'];
-  s.appendChild(topBar(p.de,{x:()=>nav('s-urcpick'),tabs,activeTab:state.urcTab||0,onTab:i=>{state.urcTab=i;screenUrcCtl();}}));
+  s.appendChild(topBar(p.de,{x:()=>{ if(state.demoMode){state.demoMode=false;nav('s-demopick');screenDemoPick();} else nav('s-urcpick'); },tabs,activeTab:state.urcTab||0,onTab:i=>{state.urcTab=i;screenUrcCtl();}}));
   const b=el('div','body');
+  if(state.demoMode) b.appendChild(el('div','banner','🧪 Demo · Senden ohne Dongle, nur zum Ausprobieren'));
   const send=(cmd,n,param)=>{ if(state.urc){ state.urc.sendCommand(cmd,param); toast('Gesendet: '+n); } else toast('Kein Sender verbunden'); };
   const tab=state.urcTab||0;
 
@@ -1009,7 +1044,8 @@ function confirmConnect(){
   // Melderdaten nacheinander auslesen (einzeln, mit Warten auf Antwort)
   dev.readAll().then(()=>{ if(state.dev===dev && $('#s-detector').classList.contains('on')) screenDetector(); });
 }
-function backToScan(){ state.selAddr=null; state.selState=null; state.pending=null; state.dev=null; state.chan=null;
+function backToScan(){ if(state.demoMode){ state.demoMode=false; state.dev=null; state.chan=null; nav('s-demopick'); screenDemoPick(); return; }
+  state.selAddr=null; state.selState=null; state.pending=null; state.dev=null; state.chan=null;
   state.scan={}; nav('s-scan'); renderScan(); if(NATIVE){ try{NikoNative.startScan();}catch(e){} } }
 
 /* Notify/Bond/Disconnect global */
@@ -1048,7 +1084,8 @@ function screenDetector(){
   s.appendChild(topBar(d.name,{x:()=>{d.disconnect();backToScan();},tabs,activeTab:state.tab,
     onTab:i=>{state.tab=i; state.chan=null; screenDetector();}}));
   const b=el('div','body');
-  if(!d.connected) b.appendChild(el('div','banner r','Verbindung getrennt – zurück zur Übersicht'));
+  if(state.demoMode) b.appendChild(el('div','banner','🧪 Demo · simulierte Werte, Senden ohne Wirkung'));
+  else if(!d.connected) b.appendChild(el('div','banner r','Verbindung getrennt – zurück zur Übersicht'));
 
   if(state.tab===0){            // Kanäle
     if(state.chan==null){
@@ -1428,7 +1465,7 @@ window.nikoBack = function(){
   if($('#s-login').classList.contains('on'))return false;
   if($('#s-start').classList.contains('on'))return false;
   if($('#s-detector').classList.contains('on')){ if(state.dev)state.dev.disconnect(); backToScan(); return true; }
-  if($('#s-urcctl').classList.contains('on')){ nav('s-urcpick'); return true; }
+  if($('#s-urcctl').classList.contains('on')){ if(state.demoMode){state.demoMode=false;nav('s-demopick');screenDemoPick();}else nav('s-urcpick'); return true; }
   if($('#s-urcpick').classList.contains('on')){ try{if(state.urc){state.urc.disconnect();state.urc=null;}}catch(e){} nav('s-start'); return true; }
   if($('#s-scan').classList.contains('on')){
     if(state.pending){ try{state.pending.disconnect();}catch(e){} state.pending=null; state.selAddr=null; state.selState=null; renderScan(); return true; }
