@@ -245,10 +245,16 @@ class NativeUrc {
     });
   }
   sendCommand(cmd){
-    const code=(URC_CODE[cmd]!=null?URC_CODE[cmd]:cmd);
+    const mapped=(URC_CODE[cmd]!=null); const code=(mapped?URC_CODE[cmd]:cmd);
     const data=(code<<12)&0xFFFF;
     const bytes=[(data>>8)&0xFF, data&0xFF, 10]; // Big-Endian + Repetition 10
-    NikoNative.write(this.address, PROTO.urcRc3, hex(bytes));
+    const h=hex(bytes);
+    if(!this.log)this.log=[];
+    const t=new Date().toTimeString().slice(0,8);
+    this.log.unshift(t+'  cmd='+cmd+(mapped?'':' (ungemappt)')+' → RC3 '+h);
+    if(this.log.length>30)this.log.pop();
+    try{ const l=document.getElementById('urclog'); if(l)l.textContent=this.log.join('\n'); }catch(e){}
+    NikoNative.write(this.address, PROTO.urcRc3, h);
   }
   disconnect(){ try{NikoNative.disconnect(this.address);}catch(e){} }
 }

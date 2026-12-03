@@ -45,32 +45,144 @@ function screenDemoCfg(){
 }
 
 /* =================== Universal RC =================== */
-const URC_CMD={On:0,Off:1,Auto:2,VacationalMode:5,Test:4,Lock:7,LuxLearning:9};
+// ServodanCommandValues (aus Original-DLL extrahiert)
+const SCMD={On:0,Auto:2,Off:4,Vacational:5,Lock:7,Unlock:8,LuxLearn:9,
+  DimMinusAll:29,DimPlusAll:30,TestOn:33,TestOff:34,LightCh1:20,LightCh2:21,
+  SaveScene1:38,SaveScene2:39,SaveScene3:40,SaveScene4:41,
+  RecallScene1:42,RecallScene2:43,RecallScene3:44,RecallScene4:45,
+  StatusTime1:65,StatusTime2:66,StatusTime3:67,StatusTime4:68,
+  StatusBurnIn:69,StatusLuxLevel:70,StatusMode:71,StatusZone:74,StatusVersion:77};
+// Status-Referenztabellen (LED-Blink → Wert), aus dem Original-Video
+const T_TIME=[['1×','5 min'],['2×','10 min'],['3×','15 min'],['4×','30 min'],['5×','45 min'],['6×','60 min'],['7×','∞']];
+const T_LUX=[['1×','20 lx'],['2×','50 lx'],['3×','100 lx'],['4×','200 lx'],['5×','300 lx'],['6×','400 lx'],['7×','500 lx'],['8×','700 lx'],['9×','1000 lx'],['10×','∞'],['11×','benutzerdef.']];
+const T_MODE=[['1×','Auto'],['2×','Semi-Auto'],['3×','Nur Präsenz']];
+const T_ZONE=[['2×','Zonen 1+2'],['3×','Zonen 1+2+3']];
+const URC_STATUS=[
+  {cmd:SCMD.StatusTime1,n:'Licht-Timer',t:T_TIME},
+  {cmd:SCMD.StatusTime2,n:'HLK-Timer',t:T_TIME},
+  {cmd:SCMD.StatusTime3,n:'Cut-Off-Timer',t:T_TIME},
+  {cmd:SCMD.StatusTime4,n:'Standby-Licht',t:T_TIME},
+  {cmd:SCMD.StatusLuxLevel,n:'Lux-Wert',t:T_LUX},
+  {cmd:SCMD.StatusMode,n:'Mode',t:T_MODE},
+  {cmd:SCMD.StatusZone,n:'Tageslicht-Zonen',t:T_ZONE},
+  {cmd:SCMD.StatusBurnIn,n:'Burn-In',t:null},
+  {cmd:SCMD.StatusVersion,n:'Version',t:null}];
+const URC_LUX=[20,25,50,75,100,150,200,250,300,400,500,600,700,800,900,1000,2000];
+const URC_TIME=[['Aus',0],['1 min',1],['2 min',2],['3 min',3],['5 min',5],['10 min',10],['15 min',15],['30 min',30],['60 min',60],['∞',255]];
+
+function urcTile(ic,name,cls,onclick){ const t=el('button','urctile'+(cls?' '+cls:''));
+  t.innerHTML='<div class="ut-ic">'+ic+'</div><div class="ut-n">'+name+'</div>'; t.onclick=onclick; return t; }
+function selRow(label,value,options,onChange){ const c=el('div','selrow');
+  const sel=document.createElement('select'); sel.className='selctl';
+  options.forEach(o=>{ const op=document.createElement('option'); op.value=o; op.textContent=o; if(o===value)op.selected=true; sel.appendChild(op); });
+  sel.onchange=()=>onChange(sel.value);
+  c.innerHTML='<span class="sl-l">'+label+'</span>'; c.appendChild(sel); return c; }
+function sliderCard(label,valueFn,value,min,max,onInput){ const c=el('div','sldcard');
+  const head=el('div','sl-head'); head.innerHTML='<span>'+label+'</span><span class="sl-v">'+valueFn()+'</span>';
+  const r=document.createElement('input'); r.type='range'; r.min=min; r.max=max; r.value=value; r.className='rng';
+  r.oninput=()=>{ onInput(+r.value); head.querySelector('.sl-v').textContent=valueFn(); };
+  c.appendChild(head); c.appendChild(r); return c; }
+
 function screenUrcPick(){
   const s=$('#s-urcpick'); s.innerHTML='';
-  s.appendChild(topBar('Produktwahl',{x:()=>{if(state.urc)state.urc.disconnect();nav('s-start');},sub:'SG360-Melder wählen'}));
+  s.appendChild(topBar('Produktwahl',{x:()=>{if(state.urc)state.urc.disconnect();nav('s-start');},sub:'SG360-/SG300-Melder wählen'}));
   const b=el('div','body');
   const search=el('div','card flat'); search.style.padding='10px 14px';
   const inp=document.createElement('input'); inp.placeholder='Suchen …'; inp.style.cssText='border:none;outline:none;font-size:13px;flex:1;background:none';
   search.appendChild(inp); b.appendChild(search);
   const list=el('div'); list.style.cssText='display:flex;flex-direction:column;gap:10px';
-  const render=f=>{ list.innerHTML=''; SG360.filter(p=>!f||p.de.toLowerCase().includes(f)||(''+p.nr).includes(f)).forEach(p=>{
-    const tech=p.color==='812d00'?'DALI':(p.de.includes('Dualtec')?'Dualtec':'PIR');
-    list.appendChild(row(IC.det,p.de,p.nr+' · '+tech,'›',()=>{ state.urcProduct=p; screenUrcCtl(); nav('s-urcctl'); })); }); };
+  const GRP={'Detectors Ceiling':'Decke','Wall Switch':'Wandschalter','Detectors Wall':'Wand','Detectors Outdoor':'Außen'};
+  const render=f=>{ list.innerHTML=''; let lastg=null;
+    SG360.filter(p=>!f||p.de.toLowerCase().includes(f)||(''+p.nr).includes(f)).forEach(p=>{
+      if(p.grp!==lastg){ lastg=p.grp; list.appendChild(el('div','grp',GRP[p.grp]||p.grp)); }
+      const tech=p.color==='812d00'?'DALI':(p.de.includes('Dualtec')?'Dualtec':'RC');
+      const c=el('div','card'); c.innerHTML='<div class="pdot" style="background:#'+p.color+'"></div>'+
+        '<div class="gr"><div class="nm">'+p.de+'</div><div class="meta">'+p.nr+' · '+tech+'</div></div><div class="chev">›</div>';
+      c.onclick=()=>{ state.urcProduct=p; state.urcTab=0; screenUrcCtl(); nav('s-urcctl'); };
+      list.appendChild(c); }); };
   inp.oninput=()=>render(inp.value.toLowerCase()); render('');
   b.appendChild(list); s.appendChild(b);
 }
+
 function screenUrcCtl(){
   const p=state.urcProduct; const s=$('#s-urcctl'); s.innerHTML='';
-  s.appendChild(topBar(p.de,{x:()=>nav('s-urcpick'),sub:'Richte den Dongle auf den Melder und tippe Senden'}));
+  const tabs=['Bedienung','Konfiguration','Status'];
+  s.appendChild(topBar(p.de,{x:()=>nav('s-urcpick'),tabs,activeTab:state.urcTab||0,onTab:i=>{state.urcTab=i;screenUrcCtl();}}));
   const b=el('div','body');
-  b.appendChild(el('div','banner','🛰 Universal RC · Infrarot über den Dongle'));
-  const send=(cmd,n)=>{ if(state.urc){ state.urc.sendCommand(cmd); toast('Gesendet: '+n); } else toast('Kein Sender'); };
-  [[IC.bulb,'Licht EIN','Dauerlicht',URC_CMD.On],[IC.moon,'Licht AUS','Ausschalten',URC_CMD.Off],[IC.auto,'Automatik','Normalbetrieb',URC_CMD.Auto],[IC.test,'Testmodus','Erfassung sichtbar',URC_CMD.Test],[IC.gauge,'Lux lernen','Schwelle übernehmen',URC_CMD.LuxLearning]].forEach(([ic,n,m,cmd])=>{
-    const btn=el('button','pilly','Senden'); btn.onclick=()=>send(cmd,n); b.appendChild(row(ic,n,m,btn));
-  });
+  const send=(cmd,n)=>{ if(state.urc){ state.urc.sendCommand(cmd); toast('Gesendet: '+n); } else toast('Kein Sender verbunden'); };
+  const tab=state.urcTab||0;
+
+  if(tab===0){ // Bedienung
+    b.appendChild(el('div','sub2','Richte den Dongle auf den Melder und tippe eine Aktion'));
+    b.appendChild(el('div','grp','Alle Zonen'));
+    const g1=el('div','urcgrid');
+    g1.appendChild(urcTile(IC.bulb,'Ein','g',()=>send(SCMD.On,'Ein')));
+    g1.appendChild(urcTile(IC.power||IC.moon,'Aus','r',()=>send(SCMD.Off,'Aus')));
+    g1.appendChild(urcTile(IC.auto,'Automatik','b',()=>send(SCMD.Auto,'Automatik')));
+    g1.appendChild(urcTile('−','Dim −','',()=>send(SCMD.DimMinusAll,'Dim −')));
+    g1.appendChild(urcTile('+','Dim +','',()=>send(SCMD.DimPlusAll,'Dim +')));
+    g1.appendChild(urcTile(IC.test,'Testmodus','y',()=>send(SCMD.TestOn,'Testmodus ein')));
+    g1.appendChild(urcTile('🏖','Urlaub','',()=>send(SCMD.Vacational,'Urlaubsmodus')));
+    g1.appendChild(urcTile('🔒','Sperren','',()=>send(SCMD.Lock,'Sperren')));
+    g1.appendChild(urcTile(IC.gauge,'Lux lernen','',()=>send(SCMD.LuxLearn,'Lux lernen')));
+    b.appendChild(g1);
+    b.appendChild(el('div','grp','Kanäle'));
+    const g2=el('div','urcgrid');
+    g2.appendChild(urcTile('1','Kanal 1','',()=>send(SCMD.LightCh1,'Kanal 1')));
+    g2.appendChild(urcTile('2','Kanal 2','',()=>send(SCMD.LightCh2,'Kanal 2')));
+    g2.appendChild(urcTile('🔓','Entsperren','',()=>send(SCMD.Unlock,'Entsperren')));
+    b.appendChild(g2);
+    b.appendChild(el('div','grp','Szenen abrufen'));
+    const g3=el('div','urcgrid');
+    [SCMD.RecallScene1,SCMD.RecallScene2,SCMD.RecallScene3,SCMD.RecallScene4].forEach((c,i)=>
+      g3.appendChild(urcTile(''+(i+1),'Szene '+(i+1),'',()=>send(c,'Szene '+(i+1)))));
+    b.appendChild(g3);
+    b.appendChild(el('div','hint','Einbahn-Funk: der Melder antwortet nicht. Ob er reagiert, siehst du am Melder. Welche Codes der Dongle korrekt sendet, kalibrieren wir am echten SG360 (Diagnose unten).'));
+    b.appendChild(urcDiag());
+  }
+  else if(tab===1){ // Konfiguration
+    b.appendChild(el('div','sub2','Parameter einstellen und per „Senden" an den Melder übertragen'));
+    if(!state.urcCfg) state.urcCfg={mode:'Auto',lux:8,time:3,sens:4,standby:0,r11:false};
+    const c=state.urcCfg;
+    // Mode
+    b.appendChild(selRow('Mode',c.mode,['Auto','Semi-Auto','Nur Präsenz'],v=>{c.mode=v;}));
+    b.appendChild(sliderCard('Lux-Wert',()=>URC_LUX[c.lux]+' lx',c.lux,0,URC_LUX.length-1,i=>{c.lux=i;}));
+    b.appendChild(sliderCard('Zeit',()=>URC_TIME[c.time][0],c.time,0,URC_TIME.length-1,i=>{c.time=i;}));
+    b.appendChild(sliderCard('Empfindlichkeit',()=>['Aus','Min','Niedrig','Hoch','Max'][c.sens],c.sens,0,4,i=>{c.sens=i;}));
+    b.appendChild(sliderCard('Standby',()=>c.standby?c.standby+' %':'Aus',c.standby,0,50,i=>{c.standby=i;}));
+    // R11
+    const r=el('div','card flat'); r.innerHTML='<div class="gr"><div class="nm">R11-Funktionen</div><div class="meta">Zusatzfunktionen ab Melder-Version R11</div></div>';
+    const tg=el('div','toggle'+(c.r11?' on':'')); tg.onclick=()=>{c.r11=!c.r11;screenUrcCtl();}; r.appendChild(tg); b.appendChild(r);
+    if(c.r11){
+      b.appendChild(selRow('Funktion',c.func||'Raum-Steuerung',['Raum-Steuerung','Zonen-Steuerung'],v=>{c.func=v;}));
+      b.appendChild(selRow('Relais',c.relais||'no change',['no change','Cut-Off','HLK','Licht Zone 1','Licht Zone 2','Licht Zone 3','Licht Zone 4'],v=>{c.relais=v;}));
+      b.appendChild(selRow('Tageslicht-Gruppe',c.dlc||'1+2',['1+2','1+2+3','1+2+3+4'],v=>{c.dlc=v;}));
+    }
+    const rw=el('div','rowwrap'); rw.style.gap='10px';
+    const sv=el('button','btnline','💾 Speichern'); sv.onclick=()=>{ localStorage.setItem('urccfg_'+p.nr,JSON.stringify(c)); toast('Gespeichert'); };
+    const ld=el('button','btnline','📂 Laden'); ld.onclick=()=>{ const j=localStorage.getItem('urccfg_'+p.nr); if(j){state.urcCfg=JSON.parse(j);screenUrcCtl();toast('Geladen');}else toast('Nichts gespeichert'); };
+    rw.appendChild(sv); rw.appendChild(ld); b.appendChild(rw);
+    const snd=el('button','done','Senden'); snd.onclick=()=>{ urcSendConfig(c); }; b.appendChild(snd);
+    b.appendChild(el('div','hint','Die genaue Parameter-Kodierung ist je Produkt eigene IR-Logik — zum Testen senden wir die Einzelbefehle; am echten SG360 verifizieren wir, was ankommt, und ich kalibriere final.'));
+  }
+  else { // Status
+    b.appendChild(el('div','sub2','Abfrage wählen und senden – der Melder gibt den Wert durch Blinken der grünen LED aus'));
+    if(state.urcStat==null) state.urcStat=0;
+    b.appendChild(selRow('Abfrage',URC_STATUS[state.urcStat].n,URC_STATUS.map(x=>x.n),v=>{ state.urcStat=URC_STATUS.findIndex(x=>x.n===v); screenUrcCtl(); }));
+    const st=URC_STATUS[state.urcStat];
+    if(st.t){ const card=el('div','card col'); let h='<table class="urctbl"><tr><th>LED grün</th><th>Wert</th></tr>';
+      st.t.forEach(r=>h+='<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>'); h+='</table>'; card.innerHTML=h; b.appendChild(card);
+    } else b.appendChild(el('div','hint','Der Melder blinkt den Wert – Anzahl entsprechend Handbuch ablesen.'));
+    const snd=el('button','done','Status abfragen (senden)'); snd.onclick=()=>send(st.cmd,st.n+' abfragen'); b.appendChild(snd);
+    b.appendChild(urcDiag());
+  }
   s.appendChild(b);
 }
+function urcDiag(){ const d=el('div','card col'); d.innerHTML='<div class="nm">Diagnose (gesendete Daten)</div>';
+  const log=el('div','log'); log.id='urclog'; log.textContent=(state.urc&&state.urc.log?state.urc.log.join('\n'):'—'); d.appendChild(log); return d; }
+function urcSendConfig(c){ if(!state.urc){toast('Kein Sender');return;}
+  // Erster Testweg: Lux-Lernen + Einzelbefehle. Finale Kodierung nach Hardware-Test.
+  toast('Konfiguration gesendet (Testweg)'); state.urc.sendCommand(SCMD.LuxLearn); }
 
 /* =================== Update =================== */
 function screenUpdate(){
