@@ -213,7 +213,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-03 09:56 UTC";</script>
+<script>window.__BUNDLE__="2026-12-03 10:11 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -461,14 +461,15 @@ class NativeUrc {
       NikoNative.connect(this.address);
     });
   }
-  sendCommand(cmd){
+  sendCommand(cmd,param){
     const mapped=(URC_CODE[cmd]!=null); const code=(mapped?URC_CODE[cmd]:cmd);
-    const data=(code<<12)&0xFFFF;
+    const p=(param|0)&0xFFF;
+    const data=((code<<12)|p)&0xFFFF;
     const bytes=[(data>>8)&0xFF, data&0xFF, 10]; // Big-Endian + Repetition 10
     const h=hex(bytes);
     if(!this.log)this.log=[];
     const t=new Date().toTimeString().slice(0,8);
-    this.log.unshift(t+'  cmd='+cmd+(mapped?'':' (ungemappt)')+' → RC3 '+h);
+    this.log.unshift(t+'  cmd='+cmd+(p?'/'+p:'')+(mapped?'':' (ungemappt)')+' → RC3 '+h);
     if(this.log.length>30)this.log.pop();
     try{ const l=document.getElementById('urclog'); if(l)l.textContent=this.log.join('\n'); }catch(e){}
     NikoNative.write(this.address, PROTO.urcRc3, h);
@@ -532,7 +533,7 @@ const SCMD={On:0,Auto:2,Off:4,Vacational:5,Lock:7,Unlock:8,LuxLearn:9,
   StatusBurnIn:69,StatusLuxLevel:70,StatusMode:71,StatusZone:74,StatusVersion:77,
   // DALI-Zonen (BroadcastCommandValues, über RC3 an den Master)
   DimMinus:31,DimPlus:32,LightOnOffAll:36,LightOnOff:37,
-  AssignZonesStart:49,ChangeZonesStart:50,AssignZone:51,AssignZoneMulti:52,AssignNext:55,AssignZonesFinish:56,
+  AssignZonesStart:49,ChangeZonesStart:50,AssignZone:51,AssignZoneMulti:52,AssignHlk:53,AssignCutOf:54,AssignNext:55,AssignZonesFinish:56,
   // Dualtec-Technologie + Reboot
   TechReset:11,TechNext:10};
 // Dualtec-Technologiewerte (TechnologyValues)
@@ -596,7 +597,7 @@ function screenUrcCtl(){
   const tabs=['Bedienung','Konfiguration','Status'];
   s.appendChild(topBar(p.de,{x:()=>nav('s-urcpick'),tabs,activeTab:state.urcTab||0,onTab:i=>{state.urcTab=i;screenUrcCtl();}}));
   const b=el('div','body');
-  const send=(cmd,n)=>{ if(state.urc){ state.urc.sendCommand(cmd); toast('Gesendet: '+n); } else toast('Kein Sender verbunden'); };
+  const send=(cmd,n,param)=>{ if(state.urc){ state.urc.sendCommand(cmd,param); toast('Gesendet: '+n); } else toast('Kein Sender verbunden'); };
   const tab=state.urcTab||0;
 
   if(tab===0){ // Bedienung
@@ -659,17 +660,34 @@ function screenUrcCtl(){
   else if(tab===1){ // Konfiguration
     // --- DALI-Zonen-Assistent ---
     if(isDaliProd(p) && state.urcZoneWiz){
-      if(state.urcZoneCur==null) state.urcZoneCur=0;
-      b.appendChild(el('div','sub2','„Nächste Leuchte" drücken, bis die gewünschte Leuchte leuchtet – dann Zone wählen. Zum Schluss „Fertig".'));
-      const nx=el('button','done','💡 Nächste Leuchte'); nx.onclick=()=>send(SCMD.AssignNext,'Nächste Leuchte'); b.appendChild(nx);
-      b.appendChild(el('div','grp','Diese Leuchte zuweisen'));
-      const zg=el('div','urcgrid');
-      [1,2,3,4].forEach(z=>zg.appendChild(urcTile(''+z,'Zone '+z,state.urcZoneCur===z?'y':'',()=>{ state.urcZoneCur=z; send(SCMD.AssignZone,'→ Zone '+z); })));
-      b.appendChild(zg);
-      const mz=el('div','card flat'); mz.innerHTML='<div class="gr"><div class="nm">Als Multizone zuweisen</div><div class="meta">Leuchte in mehreren Zonen</div></div>';
-      const mb=el('button','pilly','Zuweisen'); mb.onclick=()=>send(SCMD.AssignZoneMulti,'→ Multizone'); mz.appendChild(mb); b.appendChild(mz);
-      const fin=el('button','btnline','Fertig – Zonen speichern'); fin.onclick=()=>{ send(SCMD.AssignZonesFinish,'Zonen fertig'); state.urcZoneWiz=0; screenUrcCtl(); }; b.appendChild(fin);
-      b.appendChild(el('div','hint','Erster Entwurf des Zonen-Assistenten (AssignZonesStart/Next/Zone/Finish). Am echten SG360 DALI prüfen wir, ob die Leuchten der Reihe nach aufleuchten und die Zuordnung sitzt.'));
+      if(!state.urcPhase) state.urcPhase='address';
+      // Schritt-Anzeige
+      const steps=el('div','urcseg');
+      [['1 Adressieren','address'],['2 Zuordnen','assign']].forEach(([t,ph])=>{ const x=el('button','segbtn'+(state.urcPhase===ph?' on':'')); x.textContent=t; x.onclick=()=>{state.urcPhase=ph;screenUrcCtl();}; steps.appendChild(x); });
+      b.appendChild(steps);
+
+      if(state.urcPhase==='address'){
+        b.appendChild(el('div','grp','Schritt 1 · Melder adressieren'));
+        b.appendChild(el('div','hint','Vergibt neue Adressen (bestehende Zuordnungen werden gelöscht). Die Leuchten gehen nacheinander aus; wenn wieder alle leuchten, sind alle adressiert.'));
+        const ad=el('button','done','🔄 Melder adressieren');
+        ad.onclick=()=>{ send(SCMD.AssignZonesStart,'Adressierung gestartet'); toast('Adressierung läuft – warte, bis alle wieder leuchten'); };
+        b.appendChild(ad);
+        const nx=el('button','btnline','Weiter zur Zuordnung ›'); nx.onclick=()=>{ state.urcPhase='assign'; screenUrcCtl(); };
+        b.appendChild(nx);
+      } else {
+        b.appendChild(el('div','grp','Schritt 2 · Leuchten den Zonen zuordnen'));
+        b.appendChild(el('div','hint','„Nächste Leuchte" schaltet jeweils genau eine Leuchte ein. Diese einer Zone (oder Relais) zuweisen, dann weiter. Wenn wieder ALLE Leuchten an sind, sind alle zugeordnet – dann aufhören.'));
+        const nx=el('button','done','💡 Nächste Leuchte'); nx.onclick=()=>send(SCMD.AssignNext,'Nächste Leuchte'); b.appendChild(nx);
+        b.appendChild(el('div','grp','Aktuelle Leuchte zuweisen'));
+        const zg=el('div','urcgrid');
+        [1,2,3,4].forEach(z=>zg.appendChild(urcTile(''+z,'Zone '+z,'',()=>send(SCMD.AssignZone,'→ Zone '+z,z))));
+        zg.appendChild(urcTile('M','Multizone','',()=>send(SCMD.AssignZoneMulti,'→ Multizone')));
+        zg.appendChild(urcTile('♨','HLK','',()=>send(SCMD.AssignHlk,'→ HLK-Relais')));
+        zg.appendChild(urcTile('✂','Cut-Off','',()=>send(SCMD.AssignCutOf,'→ Cut-Off-Relais')));
+        b.appendChild(zg);
+        const fin=el('button','btnline','Fertig – Zonen speichern'); fin.onclick=()=>{ send(SCMD.AssignZonesFinish,'Zonen fertig'); state.urcZoneWiz=0; state.urcPhase=null; screenUrcCtl(); }; b.appendChild(fin);
+      }
+      b.appendChild(el('div','hint','Entwurf (AssignZonesStart/Next/Zone/HLK/CutOff/Finish; Zone als Parameter). Am echten SG360 DALI kalibrieren: leuchten die Lampen der Reihe nach, sitzt die Zuordnung?'));
       b.appendChild(urcDiag());
       s.appendChild(b); return;
     }
@@ -688,8 +706,8 @@ function screenUrcCtl(){
     if(isDaliProd(p)){
       b.appendChild(el('div','grp','Zonen (DALI Comfort)'));
       const zc=el('div','rowwrap'); zc.style.gap='10px';
-      const ez=el('button','btnline','Zonen erstellen'); ez.onclick=()=>{ state.urcZoneWiz=1; state.urcZoneStart=1; if(state.urc)state.urc.sendCommand(SCMD.AssignZonesStart); screenUrcCtl(); };
-      const cz=el('button','btnline','Zonen ändern'); cz.onclick=()=>{ state.urcZoneWiz=1; if(state.urc)state.urc.sendCommand(SCMD.ChangeZonesStart); screenUrcCtl(); };
+      const ez=el('button','btnline','Zonen erstellen'); ez.onclick=()=>{ state.urcZoneWiz=1; state.urcPhase='address'; screenUrcCtl(); };
+      const cz=el('button','btnline','Zonen ändern'); cz.onclick=()=>{ state.urcZoneWiz=1; state.urcPhase='assign'; if(state.urc)state.urc.sendCommand(SCMD.ChangeZonesStart); screenUrcCtl(); };
       zc.appendChild(ez); zc.appendChild(cz); b.appendChild(zc);
     }
     if(!state.urcCfg) state.urcCfg={mode:'Auto',lux:8,time:3,sens:4,standby:0,r11:false};

@@ -244,14 +244,15 @@ class NativeUrc {
       NikoNative.connect(this.address);
     });
   }
-  sendCommand(cmd){
+  sendCommand(cmd,param){
     const mapped=(URC_CODE[cmd]!=null); const code=(mapped?URC_CODE[cmd]:cmd);
-    const data=(code<<12)&0xFFFF;
+    const p=(param|0)&0xFFF;
+    const data=((code<<12)|p)&0xFFFF;
     const bytes=[(data>>8)&0xFF, data&0xFF, 10]; // Big-Endian + Repetition 10
     const h=hex(bytes);
     if(!this.log)this.log=[];
     const t=new Date().toTimeString().slice(0,8);
-    this.log.unshift(t+'  cmd='+cmd+(mapped?'':' (ungemappt)')+' → RC3 '+h);
+    this.log.unshift(t+'  cmd='+cmd+(p?'/'+p:'')+(mapped?'':' (ungemappt)')+' → RC3 '+h);
     if(this.log.length>30)this.log.pop();
     try{ const l=document.getElementById('urclog'); if(l)l.textContent=this.log.join('\n'); }catch(e){}
     NikoNative.write(this.address, PROTO.urcRc3, h);
