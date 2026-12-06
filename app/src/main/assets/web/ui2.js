@@ -46,6 +46,14 @@ function screenDemoPick(){
         nav('s-detector'); screenDetector(); }));
     });
   });
+  // Universal RC (SG360/SG300) – im Demo nötig, da hier Verbinden mit dem Dongle erforderlich ist
+  const URCG={'Detectors Ceiling':'Universal RC · Decke','Wall Switch':'Universal RC · Wandschalter','Detectors Wall':'Universal RC · Wand','Detectors Outdoor':'Universal RC · Außen'};
+  let lastg=null;
+  SG360.forEach(pr=>{ if(pr.grp!==lastg){ lastg=pr.grp; b.appendChild(el('div','grp',URCG[pr.grp]||pr.grp)); }
+    const tech=pr.color==='812d00'?'DALI':'RC';
+    b.appendChild(row(IC.remote,pr.de,pr.nr+' · '+tech,'›',()=>{
+      state.demoMode=true; state.urc=demoUrc(); state.urcProduct=pr; state.urcTab=0;
+      nav('s-urcctl'); screenUrcCtl(); })); });
   s.appendChild(b);
 }
 function screenDemoCfg(){
