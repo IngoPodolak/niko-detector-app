@@ -228,7 +228,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-07 11:31 UTC";</script>
+<script>window.__BUNDLE__="2026-12-07 11:37 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -1731,13 +1731,10 @@ function screenFirmware(){
       const dlb=el('button','done','Firmware herunterladen'); dlb.onclick=()=>fwDownload(); b.appendChild(dlb);
     }
     else if(step==='ready'){
-      b.appendChild(el('div','card col','<div class="nm" style="color:#2fb457">✓ Firmware bereit</div><div class="meta" style="margin-top:4px">'+verLabel+' ist geladen und kann eingespielt werden.</div>'));
-      b.appendChild(el('div','banner','⚠︎ Während des Updates die Stromversorgung nicht trennen. Ein abgebrochener Flash kann den Melder unbrauchbar machen – bitte zuerst an einem Opfer-Melder testen.'));
-      const fl=el('button','done','Firmware installieren'); fl.onclick=()=>{
-        modal('Firmware installieren','Jetzt „'+(d?(manualShort(manualArt(d))||d.name):'Melder')+'" aktualisieren ('+verLabel+')? Strom nicht trennen.','Installieren',()=>{
-          state.dfu={state:'starting'}; state.dfuLog=[]; screenFirmware();
-          NikoDfu.start(d.address, d.name||'Niko', NikoDfu.offlinePath(key));
-        });
+      b.appendChild(el('div','card col','<div class="nm" style="color:#2fb457">✓ Firmware geladen</div><div class="meta" style="margin-top:4px">'+verLabel+' liegt offline bereit.</div>'));
+      b.appendChild(el('div','banner','ℹ︎ Diese Melder nutzen einen <b>Cypress-PSoC-Chip</b> (Firmware als <b>.cyacd</b>), nicht Nordic. Der passende <b>Cypress-Bootloader-Flasher</b> wird gerade gebaut – das Einspielen aus der App ist daher noch nicht aktiv. Bis dahin bitte die Original-App zum Flashen nutzen.'));
+      const fl=el('button','done','Firmware installieren'); fl.style.opacity='.55'; fl.onclick=()=>{
+        modalInfo('Noch nicht verfügbar','<div style="font-size:13.5px;line-height:1.5">Das Paket ist Cypress-PSoC (.cyacd) mit mehreren App-Images (AP1–AP6) + Bootloader (BL1). Der native Cypress-Bootloader-Flasher ist in Arbeit. Die bisherige Nordic-Methode kann .cyacd nicht flashen (daher 4097/4098).</div>');
       }; b.appendChild(fl);
       if(hasOff){ const del=el('button','btnline','Offline-Kopie löschen'); del.onclick=()=>{ NikoDfu.offlineDelete(key); state.fw.step='need'; state.fw.info=null; fwCheck(); }; b.appendChild(del); }
     }
