@@ -229,7 +229,15 @@ function renderScan(){
     } else {
       const meta = state.mode==='urc' ? d.address
         : `${d.address}${d.locked?' · 🔒':''}`;
-      b.appendChild(row(IC.det, d.name, meta, '›', ()=>selectDevice(d)));
+      const rr=row(IC.det, d.name, meta, '›', ()=>selectDevice(d));
+      // Direkt-Jump: als ALLERERSTE Verbindung nach dem Einschalten (Status 0x01 nötig)
+      if(state.mode!=='urc' && window.NikoCyDfu && NikoCyDfu.jumpToBoot){
+        const jb=el('button','pilly'); jb.textContent='⚡Boot'; jb.title='Direkt in Bootloader (frisch eingeschaltet)';
+        jb.style.cssText='margin-left:8px;flex:0 0 auto';
+        jb.onclick=e=>{ e.stopPropagation(); try{stopScan();}catch(_){}; state.cyjump={state:'connecting',fromScan:true,d:{address:d.address},key:fwKey(FW_DEFAULT_VER)}; toast('JumpToBoot (frisch) …'); NikoCyDfu.jumpToBoot(d.address); };
+        rr.appendChild(jb);
+      }
+      b.appendChild(rr);
     }
   });
 }
@@ -792,15 +800,18 @@ on('cygatt',o=>{
 /* JumpToBoot: App versetzt den Melder selbst in den Bootloader; danach automatisch Scan */
 on('cyjump',o=>{
   if(!o||!state.cyjump)return;
+  const fromScan=state.cyjump.fromScan;
   if(o.round!=null)state.cyjump.round=o.round; if(o.st!=null)state.cyjump.st=o.st;
-  if(o.state&&!o.ok&&o.ok!==false){ state.cyjump.state=o.state; renderFw(); return; }
-  if(o.ok===false){ state.cyjump.state='error'; state.cyjump.err=o.message||'Fehlgeschlagen'; renderFw(); return; }
+  // Status-Byte immer sichtbar machen (Liste hat keine renderFw-Anzeige)
+  if(o.state==='status'&&o.st!=null){ toast('Status 0x'+(o.st>=0?o.st.toString(16):'?')+(o.st===1?' – update-bereit ✓':(o.st===3?' – nicht bereit':''))); }
+  if(o.state&&!o.ok&&o.ok!==false){ state.cyjump.state=o.state; if(!fromScan)renderFw(); return; }
+  if(o.ok===false){ state.cyjump.state='error'; state.cyjump.err=o.message||'Fehlgeschlagen'; if(fromScan){ modalInfo('JumpToBoot', '<div style="font-size:13.5px;line-height:1.6">'+(o.message||'Fehlgeschlagen')+'</div>'); state.cyjump=null; } else renderFw(); return; }
   if(o.ok===true){
-    state.cyjump.state='done'; renderFw();
+    state.cyjump.state='done'; if(!fromScan)renderFw();
     const ctx=state.cyjump;
     // Melder rebootet ~3–6 s in den Bootloader und meldet sich als "Niko Boot".
-    // Zuverlässig: breit scannen und den Bootloader-Kandidaten automatisch testen.
     state.afterJump=ctx;
+    toast('Jump gesendet – suche Bootloader …');
     setTimeout(()=>{ state.cyjump=null; if(window.NikoCyDfu&&NikoCyDfu.scanBootloader){ state.autoTestBoot=true; cyScanStart(ctx.d,ctx.key); } }, 5000);
   }
 });
