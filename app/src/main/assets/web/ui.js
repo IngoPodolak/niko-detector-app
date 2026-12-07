@@ -925,13 +925,17 @@ function screenFirmware(){
     }
     else if(step==='ready'){
       b.appendChild(el('div','card col','<div class="nm" style="color:#2fb457">✓ Firmware geladen</div><div class="meta" style="margin-top:4px">'+verLabel+' liegt offline bereit.</div>'));
-      b.appendChild(el('div','banner','⚠︎ Cypress-Flasher im <b>Test</b>. Nur Opfer-Melder, Strom nicht trennen. Der Melder muss im <b>Bootloader-Modus</b> sein (mit der Original-App ein Update starten, dann hier suchen).'));
-      if(window.NikoCyDfu&&NikoCyDfu.scanBootloader){
-        const sb=el('button','done','Melder im Bootloader suchen → Test / Flash'); sb.onclick=()=>cyScanStart(d,key); b.appendChild(sb);
-        b.appendChild(el('div','hint','Ablauf: Original-App öffnen → Firmware-Update am P41LR starten → sobald es überträgt, Original-App schließen → hier „suchen". Der Melder taucht als Bootloader-Gerät auf; dann „Testen" (sicher) oder „Flashen".'));
-      } else {
-        b.appendChild(el('div','hint','Cypress-Flasher braucht die neueste App-Version.'));
+      b.appendChild(el('div','banner','⚠︎ Cypress-Flasher im <b>Test</b>. Nur Opfer-Melder, Strom nicht trennen. Der Melder muss im <b>Bootloader-Modus</b> sein (mit der Original-App ein Update starten und früh abbrechen).'));
+      if(window.NikoCyDfu&&NikoCyDfu.testConnect){
+        b.appendChild(el('div','grp','Direkt (diese MAC: '+(d.address||'?')+')'));
+        const tb=el('button','btnline','Bootloader testen (sicher – kein Schreiben)'); tb.onclick=()=>{ toast('Teste Bootloader …'); NikoCyDfu.testConnect(d.address); }; b.appendChild(tb);
+        const fb=el('button','done','Flashen (Cypress)'); fb.onclick=()=>cypressFlash(d.address,key); b.appendChild(fb);
       }
+      if(window.NikoCyDfu&&NikoCyDfu.scanBootloader){
+        b.appendChild(el('div','grp','Oder per Scan'));
+        const sb=el('button','btnline','Melder im Bootloader suchen'); sb.onclick=()=>cyScanStart(d,key); b.appendChild(sb);
+      }
+      b.appendChild(el('div','hint','Ablauf: Original-App → Update am P41LR starten → sobald es überträgt, Original-App schließen → hier „Bootloader testen" (sicher). Klappt die Verbindung + Silicon-ID, dann „Flashen".'));
       if(hasOff){ const del=el('button','btnline','Offline-Kopie löschen'); del.onclick=()=>{ NikoDfu.offlineDelete(key); state.fw.step='need'; state.fw.info=null; fwCheck(); }; b.appendChild(del); }
     }
 
