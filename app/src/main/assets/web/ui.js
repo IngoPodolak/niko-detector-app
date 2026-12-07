@@ -894,6 +894,12 @@ function screenFirmware(){
     adv.onclick=()=>fwVersionPicker();
     b.appendChild(adv);
 
+    if(window.NikoDfu&&NikoDfu.inspectZip&&hasOff){
+      const insp=el('div','linklt','Firmware-Paket prüfen (Diagnose)'); insp.style.marginTop='6px';
+      insp.onclick=()=>{ try{ const r=JSON.parse(NikoDfu.inspectZip(key)); modalInfo('Firmware-Paket','<div style="font-size:12px;word-break:break-all;line-height:1.5"><b>Größe:</b> '+(r.bytes||'—')+' B<br><b>Dateien:</b> '+(r.entries||r.error||'—')+'<br><br><b>manifest.json:</b><br>'+(r.manifest||'—')+'</div>'); }catch(e){ toast('Diagnose fehlgeschlagen'); } };
+      b.appendChild(insp);
+    }
+
     if(step==='check'){ setTimeout(()=>{ if(state.fw&&state.fw.step==='check')fwCheck(); },30); }
   }
   s.appendChild(b);

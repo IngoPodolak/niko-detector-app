@@ -81,6 +81,25 @@ class NikoDfu(private val ctx: Context, private val post: (String) -> Unit) {
     @JavascriptInterface
     fun offlineDelete(key: String) { File(fwDir(), "$key.zip").delete() }
 
+    /** Diagnose: Einträge + manifest.json der geladenen ZIP anzeigen. */
+    @JavascriptInterface
+    fun inspectZip(key: String): String {
+        val f = File(fwDir(), "$key.zip")
+        if (!f.exists()) return JSONObject().put("error", "nicht gefunden").toString()
+        return try {
+            val entries = StringBuilder(); var manifest = ""
+            java.util.zip.ZipInputStream(f.inputStream().buffered()).use { zis ->
+                var e = zis.nextEntry
+                while (e != null) {
+                    entries.append(e.name).append("; ")
+                    if (e.name.endsWith("manifest.json")) manifest = zis.readBytes().toString(Charsets.UTF_8).take(600)
+                    e = zis.nextEntry
+                }
+            }
+            JSONObject().put("entries", entries.toString()).put("manifest", manifest).put("bytes", f.length()).toString()
+        } catch (ex: Exception) { JSONObject().put("error", ex.message ?: "Fehler").toString() }
+    }
+
     @JavascriptInterface
     fun listOffline(): String {
         val arr = JSONArray()
