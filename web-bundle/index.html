@@ -228,7 +228,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-07 10:42 UTC";</script>
+<script>window.__BUNDLE__="2026-12-07 10:53 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -1215,6 +1215,9 @@ function screenDetector(){
     const fw=el('button','btnline','Firmware-Update (Melder) …'); fw.onclick=()=>{ screenFirmware(); nav('s-firmware'); };
     b.appendChild(fw);
 
+    b.appendChild(el('div','grp','Handbuch'));
+    b.appendChild(manualCard(d));
+
     // PIN & Uhrzeit
     b.appendChild(el('div','grp','PIN &amp; Uhrzeit'));
     const tb=el('button','btnline','Uhrzeit auf jetzt stellen'); tb.onclick=()=>{ const e=d.setTime(); toast('Zeit gesendet: '+new Date(e*1000).toLocaleString()); };
@@ -1257,14 +1260,38 @@ function screenDetector(){
  * Artikelnummer = d.pn (z. B. 353-651421). Sprache aus dem Gerät abgeleitet. */
 function manualLang(){ const l=(navigator.language||'en').slice(0,2).toLowerCase();
   return ['en','de','nl','fr','da','sk','sv','pl'].includes(l)?l:'en'; }
+function manualArt(d){ return (d&&d.pn&&/^\d{3}-\d+$/.test(d.pn))?d.pn:null; }
+function manualShort(art){ try{ if(art&&typeof DETECTORS!=='undefined'){ const e=DETECTORS.find(x=>x.name===art); if(e)return e.short; } }catch(_){} return null; }
+function manualHasOffline(art,lang){ try{ return !!(window.NikoManual&&NikoManual.hasManual&&art&&NikoManual.hasManual(art,lang)); }catch(_){ return false; } }
 function openManual(d){
-  const art=(d&&d.pn&&/^\d{3}-\d+$/.test(d.pn))?d.pn:null;
-  const lang=manualLang();
-  const url=art?('https://guide.niko.eu/'+lang+'/hmdet/lv/'+art):('https://guide.niko.eu/'+lang+'/hmdet/lv');
-  let short=null; try{ if(art&&typeof DETECTORS!=='undefined'){ const e=DETECTORS.find(x=>x.name===art); if(e)short=e.short; } }catch(_){}
+  const art=manualArt(d), lang=manualLang();
+  const short=manualShort(art);
   const title='Handbuch'+(short?(' · '+short):(art?(' · '+art):''));
+  // Offline-Kopie bevorzugen (funktioniert ohne Internet)
+  if(manualHasOffline(art,lang)){ NikoManual.openLocal(art,lang,title); return; }
+  const url=art?('https://guide.niko.eu/'+lang+'/hmdet/lv/'+art):('https://guide.niko.eu/'+lang+'/hmdet/lv');
   if(window.NikoManual&&NikoManual.open){ NikoManual.open(url,title); }
   else { try{ window.open(url,'_blank'); }catch(e){} toast('Handbuch: '+url); }
+}
+/* Handbuch-Karte (Öffnen + offline speichern/löschen) für den Info-Tab */
+function manualCard(d){
+  const art=manualArt(d), lang=manualLang();
+  const has=manualHasOffline(art,lang);
+  const c=el('div','card col');
+  let meta;
+  if(!art) meta='Kein Artikel erkannt – Melder neu verbinden.';
+  else if(has) meta='Artikel '+art+' · <b style="color:#2fb457">offline verfügbar ✓</b>';
+  else meta='Artikel '+art+' · online';
+  c.innerHTML='<div class="nm">Produkt-Handbuch</div><div class="meta" style="margin-top:4px">'+meta+'</div>';
+  const bar=el('div'); bar.style.cssText='display:flex;gap:8px;margin-top:10px;flex-wrap:wrap';
+  const openB=el('button','pilly','Öffnen'); openB.onclick=()=>openManual(d); bar.appendChild(openB);
+  if(window.NikoManual&&NikoManual.download&&art){
+    if(has){ const del=el('button','pilly','Offline-Kopie löschen'); del.style.background='#eee'; del.onclick=()=>{ NikoManual.deleteManual(art,lang); toast('Offline-Kopie gelöscht'); setTimeout(()=>{ if($('#s-detector').classList.contains('on'))screenDetector(); },150); }; bar.appendChild(del); }
+    else { const dl=el('button','pilly','Für offline speichern'); dl.onclick=()=>{ toast('Lade Handbuch …'); NikoManual.download(art,lang); }; bar.appendChild(dl); }
+  }
+  c.appendChild(bar);
+  if(art && !(window.NikoManual&&NikoManual.download)) c.appendChild(el('div','hint','Offline-Speichern ist nur in der App möglich.'));
+  return c;
 }
 
 /* Schwebendes Speed-Dial unten rechts – wie in der Original-App
@@ -1601,6 +1628,12 @@ on('dfu',o=>{ state.dfu=Object.assign({},o); state.dfu.t=Date.now();
   if(['starting','connecting'].includes(o.state)&&(!last)) state.dfuStart=Date.now();
   if($('#s-firmware').classList.contains('on'))screenFirmware();
   if(o.state==='completed')toast('Firmware-Update fertig'); if(o.state==='error')toast('DFU-Fehler: '+(o.message||o.code)); if(o.state==='aborted')toast('DFU abgebrochen'); });
+
+on('manual',o=>{
+  if(o.state==='done') toast('Handbuch offline gespeichert ('+Math.round((o.bytes||0)/1024)+' KB)');
+  else if(o.state==='error') toast('Handbuch nicht gefunden'+(o.status&&o.status>0?(' (HTTP '+o.status+')'):''));
+  if($('#s-detector').classList.contains('on'))screenDetector();
+});
 
 /* Nordic-DFU-Schritte in Reihenfolge + Klartext */
 const DFU_STEPS=[['connecting','Verbinden'],['starting','DFU starten'],['bootloader','Bootloader aktivieren'],['progress','Firmware übertragen'],['validating','Firmware prüfen'],['completed','Fertig – Neustart']];
