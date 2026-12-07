@@ -187,39 +187,37 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
 
     private fun runJump(address: String) {
         try {
-            // JumpToBoot ist ZWEISTUFIG (aus Snoop verifiziert):
-            //   Voll-App (Status 03) --Jump--> "Niko Boot" (Status 01) --Jump--> Cypress-Bootloader.
-            // Daher mehrfach jumpen, bis der App-Service 0003cdd0 verschwindet (= im Bootloader).
-            var lastState = -1
-            for (round in 1..3) {
-                cyjump(JSONObject().put("state", "connecting").put("round", round))
-                if (!connectApp(address)) {
-                    // Kein App-Service mehr erreichbar.
-                    if (round > 1) {
-                        // Nach mind. einem Jump: der Melder ist in den (Cypress-)Bootloader gewechselt.
-                        cyjump(JSONObject().put("ok", true).put("state", "done").put("note", "cdd0 weg – im Bootloader"))
-                    } else {
-                        cyjump(JSONObject().put("ok", false).put("message", "App-Service nicht gefunden – Melder eingeschaltet und im Normalbetrieb?"))
-                    }
-                    cleanupJump(); return
-                }
-                cyjump(JSONObject().put("state", "handshake").put("round", round))
-                jWriteCmd(TELE_HELLO)
-                jNotifyLatch?.await(2500, TimeUnit.MILLISECONDS)
-                // Status-Byte der Hello-Antwort (…d0 03 = Voll-App, …d0 01 = Niko Boot)
-                val st = jNotify?.let { if (it.isNotEmpty()) it[it.size - 1].toInt() and 0xFF else -1 } ?: -1
-                lastState = st
-                cyjump(JSONObject().put("state", "jumping").put("round", round).put("st", st))
-                jWriteCmd(TELE_JUMP)   // löst Reboot aus
-                Thread.sleep(500)
-                cleanupJump()
-                // Reboot abwarten, bevor erneut verbunden wird
-                Thread.sleep(4500)
-                // War der Melder schon im "Niko Boot" (Status 01), reicht dieser eine Jump
-                // in den Cypress-Bootloader – nächste Runde prüft, ob cdd0 weg ist.
+            // Aus dem Snoop: der Jump funktioniert nur, wenn der Melder FRISCH eingeschaltet
+            // und update-bereit ist. Status-Byte der Hello-Antwort: 0x01 = bereit, 0x03 = App
+            // lief schon (dann vorher stromlos machen).
+            cyjump(JSONObject().put("state", "connecting"))
+            if (!connectApp(address)) {
+                cyjump(JSONObject().put("ok", false).put("message", "App-Service nicht gefunden – Melder eingeschaltet? (oder schon im Bootloader – dann unten suchen/testen)"))
+                cleanupJump(); return
             }
-            // Nach 3 Runden immer noch App-Service vorhanden
-            cyjump(JSONObject().put("ok", true).put("state", "done").put("st", lastState))
+            cyjump(JSONObject().put("state", "handshake"))
+            jWriteCmd(TELE_HELLO)
+            jNotifyLatch?.await(2500, TimeUnit.MILLISECONDS)
+            val st = jNotify?.let { if (it.isNotEmpty()) it[it.size - 1].toInt() and 0xFF else -1 } ?: -1
+            cyjump(JSONObject().put("state", "status").put("st", st))
+            if (st == 0x03) {
+                // Melder lief schon – Jump würde nicht in den Bootloader führen.
+                cleanupJump()
+                cyjump(JSONObject().put("ok", false).put("st", st)
+                    .put("message", "Melder ist nicht update-bereit (Status 0x03). Bitte Melder kurz stromlos machen, wieder einschalten und SOFORT erneut „① in Bootloader versetzen" – ohne vorher etwas anderes anzutippen."))
+                return
+            }
+            // Status 0x01 (oder unbekannt): Jump senden
+            cyjump(JSONObject().put("state", "jumping").put("st", st))
+            jWriteCmd(TELE_JUMP)   // löst Reboot in den Cypress-Bootloader aus
+            Thread.sleep(500)
+            cleanupJump()
+            Thread.sleep(4500)   // Reboot abwarten
+            // Prüfen, ob der App-Service weg ist (= im Bootloader)
+            val still = connectApp(address)
+            cleanupJump()
+            if (!still) cyjump(JSONObject().put("ok", true).put("state", "done").put("st", st).put("note", "App-Service weg – im Bootloader"))
+            else        cyjump(JSONObject().put("ok", true).put("state", "done").put("st", st).put("note", "App-Service noch da – prüfe per Scan"))
         } catch (e: Exception) {
             cyjump(JSONObject().put("ok", false).put("message", e.message ?: "JumpToBoot-Fehler")); cleanupJump()
         }

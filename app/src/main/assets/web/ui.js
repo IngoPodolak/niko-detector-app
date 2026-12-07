@@ -970,8 +970,8 @@ function screenFirmware(){
       if(window.NikoCyDfu&&NikoCyDfu.jumpToBoot){
         b.appendChild(el('div','grp','Einfach (App macht alles)'));
         const jb=el('button','done','① Melder in Bootloader versetzen'); jb.onclick=()=>{ state.cyjump={state:'connecting',d:d,key:key}; renderFw(); NikoCyDfu.jumpToBoot(d.address); }; b.appendChild(jb);
-        if(state.cyjump){ const m={connecting:'Verbinde mit Melder …',handshake:'Handshake …',jumping:'Sende JumpToBoot …',done:'Melder rebootet in den Bootloader …'}; const rd=state.cyjump.round?(' (Stufe '+state.cyjump.round+(state.cyjump.st!=null&&state.cyjump.st>=0?', Status 0x'+state.cyjump.st.toString(16):'')+')'):''; b.appendChild(el('div','hint',(m[state.cyjump.state]||state.cyjump.state)+rd+(state.cyjump.err?(' – '+state.cyjump.err):''))); }
-        b.appendChild(el('div','hint','① versetzt den Melder selbst in den Bootloader, danach automatisch ② testen und ③ flashen – ohne Original-App.'));
+        if(state.cyjump){ const m={connecting:'Verbinde mit Melder …',handshake:'Handshake …',status:'Status gelesen',jumping:'Sende JumpToBoot …',done:'Melder rebootet in den Bootloader …'}; const sb=(state.cyjump.st!=null&&state.cyjump.st>=0)?(' · Status 0x'+state.cyjump.st.toString(16)):''; b.appendChild(el('div','hint',(m[state.cyjump.state]||state.cyjump.state)+sb+(state.cyjump.err?(' – '+state.cyjump.err):''))); }
+        b.appendChild(el('div','hint','Wichtig: Melder vorher kurz STROMLOS machen und wieder einschalten, dann sofort ① antippen (nur frisch eingeschaltet = Status 0x01 ist der Jump möglich). Danach automatisch ② testen und ③ flashen – ohne Original-App.'));
       }
       if(window.NikoCyDfu&&NikoCyDfu.testConnect){
         b.appendChild(el('div','grp','Direkt (diese MAC: '+(d.address||'?')+')'));
