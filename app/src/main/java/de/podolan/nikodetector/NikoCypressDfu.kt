@@ -79,6 +79,22 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     // ---- Bootloader-Scan: findet Melder, die den Cypress-Bootloader-Service anbieten ----
     private var scanCb: ScanCallback? = null
     private val mainH = Handler(Looper.getMainLooper())
+
+    /**
+     * Android cached die GATT-Services pro MAC. Der Melder bleibt im Bootloader unter
+     * DERSELBEN MAC, bietet dann aber andere Services an (00060000 statt 0003cdd0).
+     * Ohne Cache-Refresh sieht Android weiter die alten App-Services → "Bootloader-Service
+     * nicht gefunden". Daher vor jeder Service-Discovery den Cache leeren (versteckte API,
+     * per Reflection – genau wie CySmart/Nordic-DFU) und kurz warten.
+     */
+    @SuppressLint("MissingPermission")
+    private fun refreshAndDiscover(g: BluetoothGatt, then: (BluetoothGatt) -> Unit = { it.discoverServices() }) {
+        try {
+            val m = g.javaClass.getMethod("refresh")
+            m.invoke(g)
+        } catch (_: Exception) {}
+        mainH.postDelayed({ try { then(g) } catch (_: Exception) {} }, 600)
+    }
     @SuppressLint("MissingPermission")
     @JavascriptInterface
     fun scanBootloader() {
@@ -136,7 +152,7 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     private val icb = object : BluetoothGattCallback() {
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
-            if (newState == BluetoothGatt.STATE_CONNECTED) g.discoverServices()
+            if (newState == BluetoothGatt.STATE_CONNECTED) refreshAndDiscover(g)
             else if (newState == BluetoothGatt.STATE_DISCONNECTED) iLatch?.countDown()
         }
         @SuppressLint("MissingPermission")
@@ -247,7 +263,7 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     private val jcb = object : BluetoothGattCallback() {
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
-            if (newState == BluetoothGatt.STATE_CONNECTED) g.discoverServices()
+            if (newState == BluetoothGatt.STATE_CONNECTED) refreshAndDiscover(g)
             else if (newState == BluetoothGatt.STATE_DISCONNECTED) { if (!jReady) jConnLatch?.countDown() }
         }
         @SuppressLint("MissingPermission")
@@ -390,13 +406,21 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     @SuppressLint("MissingPermission")
     private fun connect(address: String): Boolean {
         val dev: BluetoothDevice = mgr.adapter.getRemoteDevice(address)
-        connLatch = CountDownLatch(1); connOk = false
         emit(ev("connecting"))
-        gatt = if (Build.VERSION.SDK_INT >= 23)
-            dev.connectGatt(ctx, false, cb, BluetoothDevice.TRANSPORT_LE)
-        else dev.connectGatt(ctx, false, cb)
-        connLatch!!.await(15, TimeUnit.SECONDS)
-        return connOk && ch != null
+        // bis zu 3 Versuche: direkt nach dem Reboot lehnt der Melder die erste Verbindung
+        // gelegentlich ab bzw. liefert noch einen alten Service-Stand.
+        for (attempt in 1..3) {
+            connLatch = CountDownLatch(1); connOk = false; ch = null
+            gatt = if (Build.VERSION.SDK_INT >= 23)
+                dev.connectGatt(ctx, false, cb, BluetoothDevice.TRANSPORT_LE)
+            else dev.connectGatt(ctx, false, cb)
+            connLatch!!.await(15, TimeUnit.SECONDS)
+            if (connOk && ch != null) return true
+            cleanup()
+            if (cancelled) return false
+            Thread.sleep(800)
+        }
+        return false
     }
 
     @SuppressLint("MissingPermission")
@@ -426,7 +450,7 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothGatt.STATE_CONNECTED) {
-                if (Build.VERSION.SDK_INT >= 21) g.requestMtu(300) else g.discoverServices()
+                refreshAndDiscover(g) { gg -> if (Build.VERSION.SDK_INT >= 21) gg.requestMtu(300) else gg.discoverServices() }
             } else if (newState == BluetoothGatt.STATE_DISCONNECTED) {
                 connOk = false; connLatch?.countDown()
             }
