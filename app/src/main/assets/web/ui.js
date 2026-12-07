@@ -756,7 +756,9 @@ on('cyscan',o=>{
   const bar=el('div'); bar.style.cssText='display:flex;gap:8px;margin-top:8px';
   const tb=el('button','pilly','Testen'); tb.onclick=()=>{ toast('Teste Bootloader …'); NikoCyDfu.testConnect(o.address); };
   const fb=el('button','pilly','Flashen'); fb.onclick=()=>{ try{NikoCyDfu.stopScan();}catch(_){}; const k=state.cyScan.key; state.cyScan.ov.remove(); state.cyScan=null; cypressFlash(o.address, k); };
-  bar.appendChild(tb); bar.appendChild(fb); r.appendChild(bar); lst.appendChild(r);
+  bar.appendChild(tb); bar.appendChild(fb);
+  if(window.NikoCyDfu&&NikoCyDfu.inspectGatt){ const gb=el('button','pilly','GATT'); gb.onclick=()=>{ toast('Lese GATT …'); NikoCyDfu.inspectGatt(o.address); }; bar.appendChild(gb); }
+  r.appendChild(bar); lst.appendChild(r);
   // Nach JumpToBoot: ersten Bootloader-Kandidaten automatisch (sicher) testen
   if(o.boot&&state.autoTestBoot){ state.autoTestBoot=false; try{NikoCyDfu.stopScan();}catch(_){}; if(state.cyScan){state.cyScan.ov.remove();state.cyScan=null;} toast('Bootloader gefunden – teste …'); NikoCyDfu.testConnect(o.address); }
 });
@@ -774,6 +776,17 @@ on('cytest',o=>{
     if(aj){ modal('Noch nicht im Bootloader','Nach dem Jump war an derselben MAC kein Bootloader-Service erreichbar. Der Melder meldet sich evtl. mit neuer Adresse/Namen – breiter Scan?','Bootloader suchen',()=>cyScanStart(aj.d,aj.key)); }
     else modalInfo('Bootloader-Test fehlgeschlagen','<div style="font-size:13.5px;color:#e8503a">'+o.message+'</div>');
   }
+});
+
+/* GATT-Inspektor: zeigt echte Services/Characteristics eines Geräts */
+on('cygatt',o=>{
+  if(!o)return;
+  if(o.state==='connecting'){ toast('Verbinde …'); return; }
+  if(o.error){ modalInfo('GATT-Fehler','<div style="color:#e8503a">'+o.error+'</div>'); return; }
+  const svcs=o.services||[]; let h='<div style="font-size:12px;line-height:1.6;max-height:60vh;overflow:auto;font-family:monospace">';
+  if(!svcs.length)h+='(keine Services)';
+  svcs.forEach(s=>{ h+='<div style="margin-top:8px;color:#2fb457;word-break:break-all">'+s.service+'</div>'; (s.chars||[]).forEach(c=>{ h+='<div style="padding-left:10px;word-break:break-all">• '+c.uuid+' <span style="color:#888">props 0x'+(c.props||0).toString(16)+'</span></div>'; }); });
+  h+='</div>'; modalInfo('GATT '+(o.address||''),h);
 });
 
 /* JumpToBoot: App versetzt den Melder selbst in den Bootloader; danach automatisch Scan */

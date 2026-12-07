@@ -110,6 +110,48 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
         scanCb = null
     }
 
+    // ---- GATT-Inspektor: zeigt ALLE Services + Characteristics eines Geräts ----
+    @Volatile private var iGatt: BluetoothGatt? = null
+    private var iLatch: CountDownLatch? = null
+    @Volatile private var iJson: String = "[]"
+
+    @JavascriptInterface
+    fun inspectGatt(address: String) {
+        Thread {
+            try {
+                post(JSONObject().put("type","cygatt").put("state","connecting").put("address",address).toString())
+                val dev = mgr.adapter.getRemoteDevice(address)
+                iLatch = CountDownLatch(1); iJson = "[]"
+                iGatt = if (Build.VERSION.SDK_INT >= 23) dev.connectGatt(ctx, false, icb, BluetoothDevice.TRANSPORT_LE) else dev.connectGatt(ctx, false, icb)
+                iLatch!!.await(15, TimeUnit.SECONDS)
+                try { iGatt?.disconnect(); iGatt?.close() } catch (_: Exception) {}
+                iGatt = null
+                post(JSONObject().put("type","cygatt").put("address",address).put("services", org.json.JSONArray(iJson)).toString())
+            } catch (e: Exception) {
+                post(JSONObject().put("type","cygatt").put("address",address).put("error", e.message ?: "Fehler").toString())
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
+    private val icb = object : BluetoothGattCallback() {
+        @SuppressLint("MissingPermission")
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (newState == BluetoothGatt.STATE_CONNECTED) g.discoverServices()
+            else if (newState == BluetoothGatt.STATE_DISCONNECTED) iLatch?.countDown()
+        }
+        @SuppressLint("MissingPermission")
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            val arr = org.json.JSONArray()
+            for (s in g.services) {
+                val chs = org.json.JSONArray()
+                for (c in s.characteristics) chs.put(JSONObject().put("uuid", c.uuid.toString()).put("props", c.properties))
+                arr.put(JSONObject().put("service", s.uuid.toString()).put("chars", chs))
+            }
+            iJson = arr.toString()
+            iLatch?.countDown()
+        }
+    }
+
     /**
      * **JumpToBoot** – versetzt den Melder aus dem normalen App-Modus selbst in den
      * Cypress-Bootloader. Danach rebootet der Melder und bietet den Bootloader-Service an.
