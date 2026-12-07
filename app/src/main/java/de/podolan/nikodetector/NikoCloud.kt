@@ -134,6 +134,61 @@ class NikoCloud(
         }
     }
 
+    /**
+     * Firmware herunterladen: 1) Metadaten vom Portal (mit Token) ->
+     * {url, fileName}; 2) die eigentliche ZIP vom (Blob-)Link OHNE Token laden
+     * (sonst lehnt der Blob-Storage die Anfrage ab), als gültige ZIP prüfen und
+     * persistent unter firmware/{key}.zip ablegen. Ergebnis als 'fw'-Event.
+     */
+    @JavascriptInterface
+    fun fwDownload(version: Int, key: String) {
+        scope.launch {
+            try {
+                val c = cfg(); val base = c.optString("baseUrl")
+                val metaUrl = base.trimEnd('/') + "/api/firmware/download?version=" + version
+                val meta = withContext(Dispatchers.IO) { authed("GET", metaUrl, null, false) }
+                val status = meta.optInt("status", -1)
+                if (status !in 200..299) { emit(fwErr("Firmware-Info Status $status – angemeldet?")); return@launch }
+                val j = try { JSONObject(meta.optString("body", "")) } catch (e: Exception) { JSONObject() }
+                val url = j.optString("url", j.optString("Url", ""))
+                val fileName = j.optString("fileName", j.optString("FileName", ""))
+                if (url.isBlank()) { emit(fwErr("Keine Download-URL in der Antwort")); return@launch }
+
+                val dir = File(ctx.filesDir, "firmware").apply { mkdirs() }
+                val tmp = File(dir, "tmp_${System.currentTimeMillis()}.bin")
+                val dl: (Boolean) -> Int = { withAuth ->
+                    val conn = URL(url).openConnection() as HttpURLConnection
+                    conn.instanceFollowRedirects = true
+                    conn.setRequestProperty("User-Agent", c.optString("userAgent", "NikoDetector"))
+                    conn.setRequestProperty("Accept", "application/octet-stream,application/zip,*/*")
+                    if (withAuth) token()?.let { val scheme = prefs.getString("auth_scheme", "Bearer"); conn.setRequestProperty("Authorization", "$scheme $it") }
+                    conn.connectTimeout = 15000; conn.readTimeout = 120000
+                    val code = try { conn.responseCode } catch (e: Exception) { -1 }
+                    (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
+                    code
+                }
+                var st = withContext(Dispatchers.IO) { dl(false) }
+                if (st == 401 || st == 403) { st = withContext(Dispatchers.IO) { dl(true) } } // Blob braucht evtl. doch Token
+                if (st !in 200..299 || tmp.length() < 100) {
+                    val head = headStr(tmp); tmp.delete()
+                    emit(fwErr("Download Status $st" + (if (head.isNotBlank()) " – $head" else ""))); return@launch
+                }
+                val h = tmp.inputStream().use { val b = ByteArray(4); it.read(b); b }
+                if (!(h[0].toInt() == 0x50 && h[1].toInt() == 0x4B)) { // "PK" = ZIP
+                    val head = headStr(tmp); tmp.delete()
+                    emit(fwErr("Keine ZIP – Server lieferte: " + head.take(90))); return@launch
+                }
+                val dest = File(dir, "$key.zip"); if (dest.exists()) dest.delete(); tmp.renameTo(dest)
+                emit(JSONObject().put("type", "fw").put("state", "stored").put("key", key)
+                    .put("path", dest.absolutePath).put("bytes", dest.length()).put("fileName", fileName).toString())
+            } catch (e: Exception) { emit(fwErr(e.message ?: "Fehler")) }
+        }
+    }
+    private fun fwErr(msg: String) = JSONObject().put("type", "fw").put("state", "error").put("message", msg).toString()
+    private fun headStr(f: File): String = try {
+        f.inputStream().use { val b = ByteArray(120); val n = it.read(b); if (n > 0) String(b, 0, n).replace(Regex("[\\r\\n\\t]"), " ").trim() else "" }
+    } catch (e: Exception) { "" }
+
     // ---------------- HTTP helpers ----------------
     private fun postForm(urlStr: String, form: Map<String, String>, c: JSONObject): String {
         val conn = URL(urlStr).openConnection() as HttpURLConnection

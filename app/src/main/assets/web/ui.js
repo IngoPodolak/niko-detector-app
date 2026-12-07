@@ -734,22 +734,31 @@ function fwCheck(){
   const ver=state.fw.ver||FW_DEFAULT_VER, key=fwKey(ver);
   if(window.NikoDfu&&NikoDfu.offlineHas&&NikoDfu.offlineHas(key)){ state.fw.step='ready'; renderFw(); return; }
   if(typeof loggedIn==='function' && !loggedIn()){ state.fw.step='error'; state.fw.msg='Zum Laden der Firmware bitte in „Niko Cloud" anmelden.'; renderFw(); return; }
-  state.fw.step='checking'; renderFw();
-  cloudRequest('GET','/api/firmware/download?version='+ver).then(o=>{
-    const j=cloudJson(o);
-    if(j&&j.url){ state.fw.info={url:j.url}; state.fw.step='need'; }
-    else { state.fw.step='error'; state.fw.msg='Firmware-Info konnte nicht geladen werden (Status '+(o?o.status:'—')+').'; }
-    renderFw();
-  });
+  state.fw.step='need'; renderFw();
 }
 function fwDownload(){
   const ver=state.fw.ver||FW_DEFAULT_VER, key=fwKey(ver);
-  if(!state.fw.info||!state.fw.info.url){ fwCheck(); return; }
+  if(!(window.NikoCloud&&NikoCloud.fwDownload)){ state.fw.step='error'; state.fw.msg='Bitte App aktualisieren (Firmware-Download fehlt).'; renderFw(); return; }
   state.fw.step='downloading'; renderFw();
-  cloudRequest('GET',state.fw.info.url,null,true).then(o=>{
-    if(o&&o.file){ NikoDfu.store(o.file, key); } // Ergebnis kommt als 'fw'-Event
-    else { state.fw.step='error'; state.fw.msg='Download fehlgeschlagen (Status '+(o?o.status:'—')+').'; renderFw(); }
-  });
+  NikoCloud.fwDownload(ver, key); // Metadaten + Blob nativ; Ergebnis als 'fw'-Event
+}
+/* Versionswähler: Online (Cloud) + Offline (bereits geladen) */
+function fwVersionPicker(){
+  let offline=[]; try{ if(window.NikoDfu&&NikoDfu.listOffline) offline=JSON.parse(NikoDfu.listOffline()||'[]'); }catch(_){}
+  const keep=(state.fw?state.fw.offline!==false:true);
+  const ov=el('div','modalov'); const bx=el('div','modalbx'); bx.style.cssText='max-height:80vh;overflow:auto';
+  bx.innerHTML='<div class="mt">Firmware-Version</div>';
+  const add=(label,sub,fn)=>{ const r=el('div','card'); r.style.cssText='margin:8px 0;cursor:pointer;display:block'; r.innerHTML='<div class="nm">'+label+'</div>'+(sub?'<div class="meta" style="margin-top:2px">'+sub+'</div>':''); r.onclick=()=>{ ov.remove(); fn(); }; bx.appendChild(r); };
+  bx.appendChild(el('div','grp','Online (Cloud)'));
+  add('Neueste Version (v'+FW_DEFAULT_VER+')','Aus der Niko-Cloud laden',()=>{ state.fw={ver:FW_DEFAULT_VER,offline:keep,step:'check'}; fwCheck(); });
+  add('Andere Nummer eingeben …','Manuell eine Versionsnummer wählen',()=>{ modalPrompt('Firmware-Version','Versionsnummer',String(FW_DEFAULT_VER),'Übernehmen',v=>{ const n=parseInt(v); if(!isNaN(n)){ state.fw={ver:n,offline:keep,step:'check'}; fwCheck(); } }); });
+  if(offline.length){
+    bx.appendChild(el('div','grp','Offline (geladen)'));
+    offline.forEach(o=>{ const v=parseInt(String(o.key||'').replace('fw','')); if(isNaN(v))return;
+      add('Version v'+v+' · offline ✓', Math.round((o.bytes||0)/1024)+' KB · sofort installierbar', ()=>{ state.fw={ver:v,offline:true,step:'ready'}; renderFw(); }); });
+  }
+  const row=el('div','mrow'); const cc=el('button','mbtn','Schließen'); cc.onclick=()=>ov.remove(); row.appendChild(cc); bx.appendChild(row);
+  ov.appendChild(bx); document.body.appendChild(ov);
 }
 on('fw',o=>{
   if(!state.fw)return;
@@ -831,7 +840,7 @@ function screenFirmware(){
     const hasOff=!!(window.NikoDfu&&NikoDfu.offlineHas&&NikoDfu.offlineHas(key));
     let step=state.fw.step||(hasOff?'ready':'check');
 
-    const fwNative = window.NikoDfu && NikoDfu.store && NikoDfu.offlineHas && NikoDfu.offlinePath;
+    const fwNative = window.NikoCloud && NikoCloud.fwDownload && window.NikoDfu && NikoDfu.offlineHas && NikoDfu.offlinePath;
     if(!window.NikoDfu){
       b.appendChild(el('div','card col','<div class="nm">Nur in der App</div><div class="meta" style="margin-top:4px">Firmware-Update ist nur in der App verfügbar (nicht in der Web-Vorschau).</div>'));
       s.appendChild(b); return;
@@ -877,7 +886,7 @@ function screenFirmware(){
     }
 
     const adv=el('div','linklt','Andere Version …'); adv.style.marginTop='10px';
-    adv.onclick=()=>{ modalPrompt('Firmware-Version','Versionsnummer',String(ver),'Übernehmen',v=>{ const n=parseInt(v); if(!isNaN(n)){ state.fw={ver:n,offline:(state.fw.offline!==false),step:'check'}; fwCheck(); } }); };
+    adv.onclick=()=>fwVersionPicker();
     b.appendChild(adv);
 
     if(step==='check'){ setTimeout(()=>{ if(state.fw&&state.fw.step==='check')fwCheck(); },30); }

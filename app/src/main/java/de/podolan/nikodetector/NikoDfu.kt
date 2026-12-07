@@ -9,6 +9,7 @@ import no.nordicsemi.android.dfu.DfuProgressListenerAdapter
 import no.nordicsemi.android.dfu.DfuServiceController
 import no.nordicsemi.android.dfu.DfuServiceInitiator
 import no.nordicsemi.android.dfu.DfuServiceListenerHelper
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -79,6 +80,15 @@ class NikoDfu(private val ctx: Context, private val post: (String) -> Unit) {
 
     @JavascriptInterface
     fun offlineDelete(key: String) { File(fwDir(), "$key.zip").delete() }
+
+    @JavascriptInterface
+    fun listOffline(): String {
+        val arr = JSONArray()
+        fwDir().listFiles()?.filter { it.name.endsWith(".zip") && !it.name.startsWith("tmp_") }?.forEach {
+            arr.put(JSONObject().put("key", it.name.removeSuffix(".zip")).put("bytes", it.length()))
+        }
+        return arr.toString()
+    }
 
     /** Kopiert die (heruntergeladene) Datei validiert als {key}.zip in den App-Speicher. */
     @JavascriptInterface
