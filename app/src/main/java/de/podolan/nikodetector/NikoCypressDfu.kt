@@ -52,6 +52,16 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     // Telegramme byte-genau aus dem Mitschnitt (replay-sicher, in beiden Verbindungen identisch):
     private val TELE_HELLO = byteArrayOf(0x01, 0x10, 0x00, 0x09, 0x00, 0xFB.toByte(), 0x95.toByte(), 0x1D, 0x01)
     private val TELE_JUMP  = byteArrayOf(0x01, 0x01, 0x00, 0x08, 0x00, 0xD9.toByte(), 0xCB.toByte(), 0x01)
+    // Vollständige Vor-Jump-Abfolge aus dem Snoop (Versions-/Konfig-Reads), byte-genau als Replay.
+    private fun hx(s: String) = s.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    private val TELE_HANDSHAKE = listOf(
+        hx("01290107005a5e"), // Version
+        hx("011a0207003fb0"),
+        hx("013b01070095a8"),
+        hx("01090107001469"),
+        hx("010b0107007c84"),
+        hx("0113010700181a")
+    )
 
     private val mgr get() = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
     @Volatile private var gatt: BluetoothGatt? = null
@@ -216,14 +226,13 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
             jNotifyLatch?.await(2500, TimeUnit.MILLISECONDS)
             val st = jNotify?.let { if (it.isNotEmpty()) it[it.size - 1].toInt() and 0xFF else -1 } ?: -1
             cyjump(JSONObject().put("state", "status").put("st", st))
-            if (st == 0x03) {
-                // Melder lief schon – Jump würde nicht in den Bootloader führen.
-                cleanupJump()
-                cyjump(JSONObject().put("ok", false).put("st", st)
-                    .put("message", "Melder ist nicht update-bereit (Status 0x03). Bitte Melder kurz stromlos machen, wieder einschalten und SOFORT erneut auf Stufe 1 tippen – ohne vorher etwas anderes anzutippen."))
-                return
+            // Vollständige Vor-Jump-Abfolge wie im Snoop abspielen (Version + Konfig-Reads),
+            // bevor der Jump gesendet wird – evtl. verlangt der Melder diese Sequenz.
+            for (t in TELE_HANDSHAKE) {
+                jWriteCmd(t)
+                jNotifyLatch?.await(1500, TimeUnit.MILLISECONDS)
             }
-            // Status 0x01 (oder unbekannt): Jump senden
+            // Jump senden
             cyjump(JSONObject().put("state", "jumping").put("st", st))
             jWriteCmd(TELE_JUMP)   // löst Reboot in den Cypress-Bootloader aus
             Thread.sleep(500)

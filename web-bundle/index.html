@@ -228,7 +228,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-07 15:07 UTC";</script>
+<script>window.__BUNDLE__="2026-12-07 15:16 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -1611,14 +1611,14 @@ on('cyscan',o=>{
   if(!o.address||state.cyScan.list.includes(o.address))return;
   state.cyScan.list.push(o.address);
   const lst=$('#cyscanlist'); if(!lst)return;
-  const r=el('div','card'); r.style.cssText='margin:8px 0'+(o.boot?';border:1px solid #2fb457':'');
-  r.innerHTML='<div class="nm">'+(o.boot?'🔧 ':'')+(o.name||'(ohne Name)')+(o.boot?' · Bootloader':'')+'</div><div class="meta">'+o.address+' · RSSI '+(o.rssi||'?')+'</div>';
+  const r=el('div','card'); r.style.cssText='display:block;margin:8px 0;padding:12px 14px'+(o.boot?';border:1px solid #2fb457':'');
+  r.innerHTML='<div class="nm" style="font-weight:600">'+(o.boot?'🔧 ':'')+(o.name||'(ohne Name)')+(o.boot?' · Bootloader':'')+'</div><div class="meta" style="font-size:12px;opacity:.6;white-space:nowrap">'+o.address+' · RSSI '+(o.rssi||'?')+'</div>';
   const bar=el('div'); bar.style.cssText='display:flex;gap:8px;margin-top:8px';
   const tb=el('button','pilly','Testen'); tb.onclick=()=>{ toast('Teste Bootloader …'); NikoCyDfu.testConnect(o.address); };
   const fb=el('button','pilly','Flashen'); fb.onclick=()=>{ try{NikoCyDfu.stopScan();}catch(_){}; const k=state.cyScan.key; state.cyScan.ov.remove(); state.cyScan=null; cypressFlash(o.address, k); };
   bar.appendChild(tb); bar.appendChild(fb);
   if(window.NikoCyDfu&&NikoCyDfu.inspectGatt){ const gb=el('button','pilly','GATT'); gb.onclick=()=>{ toast('Lese GATT …'); NikoCyDfu.inspectGatt(o.address); }; bar.appendChild(gb); }
-  r.appendChild(bar); lst.appendChild(r);
+  r.appendChild(bar); if(o.boot&&lst.firstChild) lst.insertBefore(r,lst.firstChild); else lst.appendChild(r);
   // Nach JumpToBoot: ersten Bootloader-Kandidaten automatisch (sicher) testen
   if(o.boot&&state.autoTestBoot){ state.autoTestBoot=false; try{NikoCyDfu.stopScan();}catch(_){}; if(state.cyScan){state.cyScan.ov.remove();state.cyScan=null;} toast('Bootloader gefunden – teste …'); NikoCyDfu.testConnect(o.address); }
 });
@@ -1828,7 +1828,7 @@ function screenFirmware(){
     }
     else if(step==='ready'){
       b.appendChild(el('div','card col','<div class="nm" style="color:#2fb457">✓ Firmware geladen</div><div class="meta" style="margin-top:4px">'+verLabel+' liegt offline bereit.</div>'));
-      b.appendChild(el('div','banner','⚠︎ Cypress-Flasher im <b>Test</b>. Nur Opfer-Melder, Strom nicht trennen.'));
+      b.appendChild(el('div','banner','<span>⚠︎ Cypress-Flasher im Test – nur Opfer-Melder, Strom nicht trennen.</span>'));
       // Komfortweg: die App versetzt den Melder selbst in den Bootloader (JumpToBoot)
       if(window.NikoCyDfu&&NikoCyDfu.jumpToBoot){
         b.appendChild(el('div','grp','Einfach (App macht alles)'));
@@ -1845,7 +1845,7 @@ function screenFirmware(){
         b.appendChild(el('div','grp','Oder per Scan'));
         const sb=el('button','btnline','Melder im Bootloader suchen'); sb.onclick=()=>cyScanStart(d,key); b.appendChild(sb);
       }
-      b.appendChild(el('div','hint','Ablauf: Original-App → Update am P41LR starten → sobald es überträgt, Original-App schließen → hier „Bootloader testen" (sicher). Klappt die Verbindung + Silicon-ID, dann „Flashen".'));
+      b.appendChild(el('div','hint','Manuell: Melder ist schon im Bootloader (meldet sich als „Niko Boot“) → „Melder im Bootloader suchen“ → „Testen“ (sicher). Klappt die Verbindung + Silicon-ID, dann „Flashen“.'));
       if(hasOff){ const del=el('button','btnline','Offline-Kopie löschen'); del.onclick=()=>{ NikoDfu.offlineDelete(key); state.fw.step='need'; state.fw.info=null; fwCheck(); }; b.appendChild(del); }
     }
 
