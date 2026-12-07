@@ -228,7 +228,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-07 13:58 UTC";</script>
+<script>window.__BUNDLE__="2026-12-07 14:09 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -1591,7 +1591,7 @@ function cypressFlash(addr,key){
 function cyScanStart(d,key){
   if(!(window.NikoCyDfu&&NikoCyDfu.scanBootloader)){ toast('Bootloader-Scan nicht verfügbar'); return; }
   const ov=el('div','modalov'); const bx=el('div','modalbx'); bx.style.cssText='max-height:80vh;overflow:auto';
-  bx.innerHTML='<div class="mt">Melder im Bootloader suchen</div><div class="mm" id="cyscanmsg">Suche läuft … bring den Melder mit der Original-App in den Bootloader (Update starten).</div><div id="cyscanlist"></div>';
+  bx.innerHTML='<div class="mt">Melder im Bootloader suchen</div><div class="mm" id="cyscanmsg">Suche läuft … Bootloader-Kandidaten (🔧) sind grün markiert.</div><div id="cyscanlist"></div>';
   const row=el('div','mrow'); const cc=el('button','mbtn','Schließen'); cc.onclick=()=>{ try{NikoCyDfu.stopScan();}catch(_){}; ov.remove(); state.cyScan=null; }; row.appendChild(cc); bx.appendChild(row);
   ov.appendChild(bx); document.body.appendChild(ov);
   state.cyScan={key:key, list:[], ov:ov};
@@ -1603,8 +1603,8 @@ on('cyscan',o=>{
   if(!o.address||state.cyScan.list.includes(o.address))return;
   state.cyScan.list.push(o.address);
   const lst=$('#cyscanlist'); if(!lst)return;
-  const r=el('div','card'); r.style.cssText='margin:8px 0';
-  r.innerHTML='<div class="nm">'+(o.name||'Bootloader-Melder')+'</div><div class="meta">'+o.address+' · RSSI '+(o.rssi||'?')+'</div>';
+  const r=el('div','card'); r.style.cssText='margin:8px 0'+(o.boot?';border:1px solid #2fb457':'');
+  r.innerHTML='<div class="nm">'+(o.boot?'🔧 ':'')+(o.name||'(ohne Name)')+(o.boot?' · Bootloader':'')+'</div><div class="meta">'+o.address+' · RSSI '+(o.rssi||'?')+'</div>';
   const bar=el('div'); bar.style.cssText='display:flex;gap:8px;margin-top:8px';
   const tb=el('button','pilly','Testen'); tb.onclick=()=>{ toast('Teste Bootloader …'); NikoCyDfu.testConnect(o.address); };
   const fb=el('button','pilly','Flashen'); fb.onclick=()=>{ try{NikoCyDfu.stopScan();}catch(_){}; const k=state.cyScan.key; state.cyScan.ov.remove(); state.cyScan=null; cypressFlash(o.address, k); };
@@ -1612,9 +1612,18 @@ on('cyscan',o=>{
 });
 on('cytest',o=>{
   if(!o)return;
-  if(o.ok){ modalInfo('Bootloader-Test OK ✓','<div style="font-size:14px;line-height:1.7">✓ Verbindung steht, Security-Key akzeptiert<br>Silicon-ID: <b>'+(o.silicon||'?')+'</b><br>Bootloader: <b>'+(o.blVer||'?')+'</b><br>Flash-Zeilen (Array 1): <b>'+(o.rows||'?')+'</b></div>'); }
+  if(o.ok){
+    const aj=state.afterJump; state.afterJump=null;
+    let html='<div style="font-size:14px;line-height:1.7">✓ Verbindung steht, Security-Key akzeptiert<br>Silicon-ID: <b>'+(o.silicon||'?')+'</b><br>Bootloader: <b>'+(o.blVer||'?')+'</b><br>Flash-Zeilen (Array 1): <b>'+(o.rows||'?')+'</b></div>';
+    if(aj){ modal('Im Bootloader ✓','JumpToBoot hat funktioniert – der Melder ist im Bootloader.<br><br>'+html+'<br>Jetzt flashen?','Flashen (Cypress)',()=>cypressFlash(aj.d.address,aj.key)); }
+    else modalInfo('Bootloader-Test OK ✓',html);
+  }
   else if(o.state==='connecting'){ toast('Verbinde mit Bootloader …'); }
-  else if(o.message){ modalInfo('Bootloader-Test fehlgeschlagen','<div style="font-size:13.5px;color:#e8503a">'+o.message+'</div>'); }
+  else if(o.message){
+    const aj=state.afterJump; state.afterJump=null;
+    if(aj){ modal('Noch nicht im Bootloader','Nach dem Jump war an derselben MAC kein Bootloader-Service erreichbar. Der Melder meldet sich evtl. mit neuer Adresse/Namen – breiter Scan?','Bootloader suchen',()=>cyScanStart(aj.d,aj.key)); }
+    else modalInfo('Bootloader-Test fehlgeschlagen','<div style="font-size:13.5px;color:#e8503a">'+o.message+'</div>');
+  }
 });
 
 /* JumpToBoot: App versetzt den Melder selbst in den Bootloader; danach automatisch Scan */
@@ -1625,8 +1634,10 @@ on('cyjump',o=>{
   if(o.ok===true){
     state.cyjump.state='done'; renderFw();
     const ctx=state.cyjump;
-    // Melder rebootet ~2–4 s in den Bootloader → dann automatisch suchen + testen
-    setTimeout(()=>{ if(ctx&&ctx.d&&window.NikoCyDfu&&NikoCyDfu.scanBootloader){ cyScanStart(ctx.d,ctx.key); } state.cyjump=null; }, 3500);
+    // Melder rebootet ~2–4 s in den Bootloader. Zuerst dieselbe MAC direkt testen
+    // (GATT-Discovery findet den Bootloader-Service auch ohne Advertisement).
+    state.afterJump=ctx;
+    setTimeout(()=>{ if(window.NikoCyDfu&&NikoCyDfu.testConnect){ toast('Prüfe Bootloader …'); NikoCyDfu.testConnect(ctx.d.address); } state.cyjump=null; }, 4000);
   }
 });
 

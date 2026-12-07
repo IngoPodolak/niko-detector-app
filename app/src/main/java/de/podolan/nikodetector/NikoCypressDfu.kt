@@ -84,18 +84,24 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     fun scanBootloader() {
         stopScan()
         val scanner = mgr.adapter?.bluetoothLeScanner ?: run { post(JSONObject().put("type","cyscan").put("done",true).put("error","Bluetooth aus").toString()); return }
-        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
+        // KEIN Service-Filter: der Cypress-Bootloader sendet seine 128-Bit-UUID oft nicht
+        // im Advertisement, sondern nur den Namen (… "Boot" …). Daher breit scannen und
+        // Bootloader-Kandidaten per Name/Service-Record markieren.
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         val seen = HashSet<String>()
         val cb = object : ScanCallback() {
             override fun onScanResult(type: Int, r: ScanResult) {
                 val a = r.device.address
-                if (seen.add(a)) post(JSONObject().put("type","cyscan").put("address",a).put("name", r.device.name ?: (r.scanRecord?.deviceName ?: "")).put("rssi", r.rssi).toString())
+                if (!seen.add(a)) return
+                val nm = r.device.name ?: (r.scanRecord?.deviceName ?: "")
+                val hasSvc = r.scanRecord?.serviceUuids?.any { it.uuid == SERVICE } == true
+                val isBoot = hasSvc || nm.contains("boot", true)
+                post(JSONObject().put("type","cyscan").put("address",a).put("name",nm).put("rssi",r.rssi).put("boot",isBoot).toString())
             }
         }
         scanCb = cb
-        scanner.startScan(listOf(filter), settings, cb)
-        mainH.postDelayed({ stopScan(); post(JSONObject().put("type","cyscan").put("done",true).toString()) }, 8000)
+        scanner.startScan(null, settings, cb)
+        mainH.postDelayed({ stopScan(); post(JSONObject().put("type","cyscan").put("done",true).toString()) }, 9000)
     }
     @SuppressLint("MissingPermission")
     @JavascriptInterface
