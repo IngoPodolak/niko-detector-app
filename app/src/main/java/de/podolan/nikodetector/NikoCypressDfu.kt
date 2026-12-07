@@ -74,7 +74,7 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     private fun runFlash(address: String, zipPath: String, entry: String) {
         try {
             emit(ev("starting"))
-            val cyacdText = readCyacd(zipPath, entry) ?: run { err("Image „$entry" nicht im Paket gefunden"); return }
+            val cyacdText = readCyacd(zipPath, entry) ?: run { err("Image " + entry + " nicht im Paket gefunden"); return }
             val fw = CyacdFile.parse(cyacdText)
             cksumType = fw.checksumType
 
