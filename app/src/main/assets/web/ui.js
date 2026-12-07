@@ -757,6 +757,8 @@ on('cyscan',o=>{
   const tb=el('button','pilly','Testen'); tb.onclick=()=>{ toast('Teste Bootloader …'); NikoCyDfu.testConnect(o.address); };
   const fb=el('button','pilly','Flashen'); fb.onclick=()=>{ try{NikoCyDfu.stopScan();}catch(_){}; const k=state.cyScan.key; state.cyScan.ov.remove(); state.cyScan=null; cypressFlash(o.address, k); };
   bar.appendChild(tb); bar.appendChild(fb); r.appendChild(bar); lst.appendChild(r);
+  // Nach JumpToBoot: ersten Bootloader-Kandidaten automatisch (sicher) testen
+  if(o.boot&&state.autoTestBoot){ state.autoTestBoot=false; try{NikoCyDfu.stopScan();}catch(_){}; if(state.cyScan){state.cyScan.ov.remove();state.cyScan=null;} toast('Bootloader gefunden – teste …'); NikoCyDfu.testConnect(o.address); }
 });
 on('cytest',o=>{
   if(!o)return;
@@ -782,10 +784,10 @@ on('cyjump',o=>{
   if(o.ok===true){
     state.cyjump.state='done'; renderFw();
     const ctx=state.cyjump;
-    // Melder rebootet ~2–4 s in den Bootloader. Zuerst dieselbe MAC direkt testen
-    // (GATT-Discovery findet den Bootloader-Service auch ohne Advertisement).
+    // Melder rebootet ~3–6 s in den Bootloader und meldet sich als "Niko Boot".
+    // Zuverlässig: breit scannen und den Bootloader-Kandidaten automatisch testen.
     state.afterJump=ctx;
-    setTimeout(()=>{ if(window.NikoCyDfu&&NikoCyDfu.testConnect){ toast('Prüfe Bootloader …'); NikoCyDfu.testConnect(ctx.d.address); } state.cyjump=null; }, 4000);
+    setTimeout(()=>{ state.cyjump=null; if(window.NikoCyDfu&&NikoCyDfu.scanBootloader){ state.autoTestBoot=true; cyScanStart(ctx.d,ctx.key); } }, 5000);
   }
 });
 
