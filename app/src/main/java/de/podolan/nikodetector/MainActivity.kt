@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var updater: Updater
     private lateinit var cloud: NikoCloud
     private lateinit var dfu: NikoDfu
+    private lateinit var cydfu: NikoCypressDfu
     private var manualOverlay: View? = null
     private var manualWeb: WebView? = null
     private val repo = "IngoPodolak/niko-detector-app"
@@ -75,12 +76,14 @@ class MainActivity : AppCompatActivity() {
         updater = Updater(this, lifecycleScope) { json -> post(json) }
         cloud = NikoCloud(this, lifecycleScope) { json -> post(json) }
         dfu = NikoDfu(this) { json -> post(json) }
+        cydfu = NikoCypressDfu(this) { json -> post(json) }
 
         web.addJavascriptInterface(ble, "NikoNative")
         web.addJavascriptInterface(updater, "NikoUpdater")
         web.addJavascriptInterface(Dev(), "NikoDev")
         web.addJavascriptInterface(cloud, "NikoCloud")
         web.addJavascriptInterface(dfu, "NikoDfu")
+        web.addJavascriptInterface(cydfu, "NikoCyDfu")
         web.addJavascriptInterface(Manual(), "NikoManual")
 
         requestBlePermissions()
