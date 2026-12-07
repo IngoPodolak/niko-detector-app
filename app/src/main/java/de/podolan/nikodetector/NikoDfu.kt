@@ -59,7 +59,9 @@ class NikoDfu(private val ctx: Context, private val post: (String) -> Unit) {
             .setPacketsReceiptNotificationsEnabled(true)
             .setPacketsReceiptNotificationsValue(12)
             .setUnsafeExperimentalButtonlessServiceInSecureDfuEnabled(true)
-            .setZip(Uri.fromFile(f), f.absolutePath)
+            // Nur den Dateipfad übergeben: eine file://-URI kann die Lib ab Android 7
+            // nicht über den ContentResolver öffnen (-> ERROR 4097 FILE NOT FOUND).
+            .setZip(f.absolutePath)
         controller = starter.start(ctx, DfuService::class.java)
     }
 
