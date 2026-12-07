@@ -26,6 +26,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ble: NikoBle
     private lateinit var updater: Updater
     private lateinit var cloud: NikoCloud
+    private lateinit var dfu: NikoDfu
     private val repo = "IngoPodolak/niko-detector-app"
     private val prefs by lazy { getSharedPreferences("niko", Context.MODE_PRIVATE) }
 
@@ -53,11 +54,13 @@ class MainActivity : AppCompatActivity() {
         ble = NikoBle(this) { json -> post(json) }
         updater = Updater(this, lifecycleScope) { json -> post(json) }
         cloud = NikoCloud(this, lifecycleScope) { json -> post(json) }
+        dfu = NikoDfu(this) { json -> post(json) }
 
         web.addJavascriptInterface(ble, "NikoNative")
         web.addJavascriptInterface(updater, "NikoUpdater")
         web.addJavascriptInterface(Dev(), "NikoDev")
         web.addJavascriptInterface(cloud, "NikoCloud")
+        web.addJavascriptInterface(dfu, "NikoDfu")
 
         requestBlePermissions()
         loadUi()
@@ -132,6 +135,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         ble.cleanup()
+        dfu.cleanup()
         super.onDestroy()
     }
 

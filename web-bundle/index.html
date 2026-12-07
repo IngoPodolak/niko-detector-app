@@ -213,7 +213,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-06 11:33 UTC";</script>
+<script>window.__BUNDLE__="2026-12-07 10:11 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -1422,10 +1422,10 @@ function screenCloud(){
     cloudRequest('GET',state.fwUrl,null,true).then(o=>{ if(o&&o.file){ state.fwFileBin=o.file; fwStat.innerHTML='Geladen: <b>'+(state.fwName||'firmware.zip')+'</b> ('+Math.round((o.bytes||0)/1024)+' KB). Bereit fürs Offline-Flashen.'; toast('Firmware geladen'); }
       else fwStat.textContent='Download fehlgeschlagen ('+(o?o.status:'—')+').'; }); };
   b.appendChild(dl);
-  b.appendChild(el('div','hint','Die ZIP enthält die .cyad-Firmware. Der eigentliche Bootloader-Flash (Cypress-DFU) kommt als Nächstes – die Datei wird dafür vorgehalten.'));
+  b.appendChild(el('div','hint','Die ZIP ist ein Nordic-DFU-Paket. Nach dem Laden kannst du es unter „Firmware-Update (Melder)" per Nordic Secure DFU einspielen.'));
 }
 
-/* =================== Firmware-Update (Melder) =================== */
+/* =================== Firmware-Update (Melder · Nordic Secure DFU) =================== */
 function screenFirmware(){
   const d=state.dev; const s=$('#s-firmware'); s.innerHTML='';
   s.appendChild(topBar('Firmware-Update',{x:()=>{ state.tab=3; screenDetector(); nav('s-detector'); }}));
@@ -1433,27 +1433,50 @@ function screenFirmware(){
   const mk=(n,v)=>{ const c=el('div','card flat'); c.innerHTML=`<div class="gr"><div class="nm">${n}</div></div><div class="val">${v||'—'}</div>`; return c; };
   b.appendChild(mk('Melder', d?d.name:'—'));
   b.appendChild(mk('Aktuelle Firmware', d?d.sw:'—'));
-  b.appendChild(mk('Zustand', d?(d.bootMode?'⚠︎ Bootloader-Modus':'Normalbetrieb'):'—'));
-  if(d&&d.bootMode) b.appendChild(el('div','banner r','Dieser Melder ist im Bootloader-Modus und funktioniert erst wieder nach einem erfolgreichen Firmware-Flash.'));
 
-  b.appendChild(el('div','sub2','Offline-Update: Firmware-Datei einmal laden, dann ohne Internet einspielen.'));
+  const prog=state.dfu;
+  const running = prog && ['connecting','starting','bootloader','progress','validating'].includes(prog.state);
 
-  b.appendChild(el('div','grp','1 · Firmware-Datei'));
-  const fi=document.createElement('input'); fi.type='file'; fi.accept='.bin,.fw,.hex,.nfw,application/octet-stream'; fi.style.display='none';
-  fi.onchange=()=>{ const f=fi.files&&fi.files[0]; if(!f)return; const r=new FileReader();
-    r.onload=()=>{ state.fwFile={name:f.name, bytes:new Uint8Array(r.result)}; toast('Firmware geladen: '+f.name); screenFirmware(); };
-    r.readAsArrayBuffer(f); };
-  b.appendChild(fi);
-  if(state.fwFile){ b.appendChild(mk('Geladene Datei', state.fwFile.name)); b.appendChild(mk('Größe', (state.fwFile.bytes.length/1024).toFixed(1)+' KB')); }
-  const pick=el('button','btnline', state.fwFile?'Andere Firmware-Datei wählen':'Firmware-Datei wählen …'); pick.onclick=()=>fi.click(); b.appendChild(pick);
-  b.appendChild(el('div','hint','Die offiziellen Firmware-Dateien liegen im Niko-Portal (detectortoolportal.niko.eu, Login nötig). Als Niko-Mitarbeiter kannst du die Datei hier direkt laden; die automatische Cloud-Anbindung kommt später.'));
+  if(prog && prog.state){
+    b.appendChild(el('div','grp','Status'));
+    const map={connecting:'Verbinde …',starting:'DFU startet …',bootloader:'Wechsel in Bootloader …',validating:'Firmware wird geprüft …',completed:'✓ Fertig – Melder startet neu',aborted:'Abgebrochen',error:'Fehler'};
+    const label=prog.state==='progress'?('Übertrage … '+(prog.percent||0)+'%'+(prog.total>1?' (Teil '+prog.part+'/'+prog.total+')':'')):(map[prog.state]||prog.state);
+    const card=el('div','card col'); card.innerHTML='<div class="nm">'+label+'</div>'+
+      (prog.state==='progress'?'<div style="height:8px;background:#eee;border-radius:5px;margin-top:10px;overflow:hidden"><div style="height:100%;width:'+(prog.percent||0)+'%;background:var(--yellowln,#f5b100)"></div></div>':'')+
+      (prog.state==='error'?'<div class="meta" style="margin-top:6px;color:#e8503a">Code '+(prog.code)+': '+(prog.message||'')+'</div>':'');
+    b.appendChild(card);
+    if(running){ const ab=el('button','btnline','Abbrechen'); ab.onclick=()=>{ if(window.NikoDfu)NikoDfu.abort(); }; b.appendChild(ab); }
+    if(prog.state==='completed'){ const ok=el('button','done','Fertig'); ok.onclick=()=>{ state.dfu=null; state.tab=3; screenDetector(); nav('s-detector'); }; b.appendChild(ok); }
+  }
 
-  b.appendChild(el('div','grp','2 · Einspielen (Bootloader)'));
-  b.appendChild(el('div','card col','<div class="nm">Mehrere Melder nacheinander</div><div class="meta" style="margin-top:4px">Geplanter Batch-Ablauf: Scan arbeitet die gefundenen Melder nacheinander ab, hakt per MAC ab und benennt optional um.</div>'));
-  b.appendChild(el('div','banner','Das Flashen läuft über JumpToBoot + den Bootloader-Service (DFU). Ein abgebrochener Flash macht den Melder unbrauchbar, bis eine gültige Firmware eingespielt ist – deshalb schalte ich diesen Schritt erst nach sauberer Absicherung und einem Test an einem Opfer-Melder scharf.'));
-  const bl=el('button','btnline','Bootloader starten & flashen (gesperrt)'); bl.disabled=true; bl.style.opacity='.5'; b.appendChild(bl);
+  if(!running){
+    b.appendChild(el('div','grp','1 · Firmware-Paket (Nordic DFU-ZIP)'));
+    if(state.fwFileBin){
+      b.appendChild(mk('Geladen', (state.fwName||'firmware.zip')));
+    } else {
+      b.appendChild(el('div','card col','<div class="nm">Noch keine Firmware geladen</div><div class="meta" style="margin-top:4px">Lade das Firmware-ZIP in „Niko Cloud → Firmware herunterladen". Es wird hier zum Flashen vorgehalten.</div>'));
+      const go=el('button','btnline','Zur Firmware-Download'); go.onclick=()=>{ screenCloud(); nav('s-cloud'); }; b.appendChild(go);
+    }
+
+    b.appendChild(el('div','grp','2 · Flashen (Nordic Secure DFU)'));
+    b.appendChild(el('div','banner','⚠︎ Ein abgebrochener Flash kann den Melder unbrauchbar machen, bis eine gültige Firmware eingespielt ist. Während des Updates die Stromversorgung nicht trennen. Erst an einem Opfer-Melder testen.'));
+    if(!window.NikoDfu){
+      b.appendChild(el('div','hint','Firmware-Flash ist nur in der App verfügbar (nicht in der Web-Vorschau).'));
+    } else {
+      const fl=el('button','done', state.fwFileBin?'Firmware einspielen':'Erst Firmware laden');
+      fl.disabled=!state.fwFileBin; if(!state.fwFileBin)fl.style.opacity='.5';
+      fl.onclick=()=>{ if(!state.fwFileBin){toast('Erst Firmware-ZIP laden');return;}
+        modal('Firmware flashen','Jetzt „'+(d?d.name:'Melder')+'" per Nordic DFU aktualisieren? Strom nicht trennen.','Flashen',()=>{
+          state.dfu={state:'starting'}; screenFirmware();
+          NikoDfu.start(d.address, d.name||'Niko', state.fwFileBin); }); };
+      b.appendChild(fl);
+    }
+    b.appendChild(el('div','hint','Die Melder nutzen einen Nordic-nRF-Chip; das Cloud-ZIP ist ein Nordic-DFU-Paket. Der Ablauf (Enter-Bootloader, Reconnect, gesicherte Übertragung) läuft über die Nordic-DFU-Bibliothek.'));
+  }
   s.appendChild(b);
 }
+on('dfu',o=>{ state.dfu=Object.assign({},o); if($('#s-firmware').classList.contains('on'))screenFirmware();
+  if(o.state==='completed')toast('Firmware-Update fertig'); if(o.state==='error')toast('DFU-Fehler: '+(o.message||o.code)); });
 
 /* =================== Boot =================== */
 function initScreens(){

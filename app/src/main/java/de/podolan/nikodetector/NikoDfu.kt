@@ -1,0 +1,78 @@
+package de.podolan.nikodetector
+
+import android.app.Activity
+import android.content.Context
+import android.net.Uri
+import android.webkit.JavascriptInterface
+import no.nordicsemi.android.dfu.DfuBaseService
+import no.nordicsemi.android.dfu.DfuProgressListenerAdapter
+import no.nordicsemi.android.dfu.DfuServiceController
+import no.nordicsemi.android.dfu.DfuServiceInitiator
+import no.nordicsemi.android.dfu.DfuServiceListenerHelper
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Firmware-Update der Melder über **Nordic Secure DFU** (Buttonless).
+ * Die Melder haben einen Nordic-nRF-Chip; die aus der Cloud geladene ZIP ist
+ * ein Nordic-DFU-Paket (manifest.json + .dat + .bin). Die Nordic-DFU-Bibliothek
+ * übernimmt Enter-Bootloader, Reconnect und den gesicherten Übertragungsablauf.
+ *
+ * JS-Schnittstelle `NikoDfu`:
+ *   NikoDfu.start(address, name, zipPath)  -> startet das Flashen
+ *   NikoDfu.abort()
+ * Fortschritt kommt per window.nikoEvent({type:'dfu', state, percent, ...}).
+ */
+class NikoDfu(private val ctx: Context, private val post: (String) -> Unit) {
+
+    private var controller: DfuServiceController? = null
+
+    private fun emit(o: JSONObject) = post(o.toString())
+    private fun ev(state: String) = JSONObject().put("type", "dfu").put("state", state)
+
+    private val listener = object : DfuProgressListenerAdapter() {
+        override fun onDeviceConnecting(a: String) = emit(ev("connecting"))
+        override fun onDfuProcessStarting(a: String) = emit(ev("starting"))
+        override fun onEnablingDfuMode(a: String) = emit(ev("bootloader"))
+        override fun onFirmwareValidating(a: String) = emit(ev("validating"))
+        override fun onProgressChanged(a: String, percent: Int, speed: Float, avgSpeed: Float, part: Int, total: Int) =
+            emit(ev("progress").put("percent", percent).put("part", part).put("total", total).put("speed", avgSpeed.toDouble()))
+        override fun onDfuCompleted(a: String) = emit(ev("completed"))
+        override fun onDfuAborted(a: String) = emit(ev("aborted"))
+        override fun onError(a: String, error: Int, errorType: Int, message: String?) =
+            emit(ev("error").put("code", error).put("message", message ?: ""))
+    }
+
+    init {
+        DfuServiceListenerHelper.registerProgressListener(ctx, listener)
+        DfuServiceInitiator.createDfuNotificationChannel(ctx)
+    }
+
+    @JavascriptInterface
+    fun start(address: String, name: String?, zipPath: String) {
+        val f = File(zipPath)
+        if (!f.exists()) { emit(ev("error").put("code", -1).put("message", "ZIP nicht gefunden: $zipPath")); return }
+        val starter = DfuServiceInitiator(address)
+            .setDeviceName(name ?: "Niko")
+            .setKeepBond(false)
+            .setForceDfu(false)
+            .setPacketsReceiptNotificationsEnabled(true)
+            .setPacketsReceiptNotificationsValue(12)
+            .setUnsafeExperimentalButtonlessServiceInSecureDfuEnabled(true)
+            .setZip(Uri.fromFile(f), f.absolutePath)
+        controller = starter.start(ctx, DfuService::class.java)
+    }
+
+    @JavascriptInterface
+    fun abort() { controller?.abort() }
+
+    fun cleanup() {
+        try { DfuServiceListenerHelper.unregisterProgressListener(ctx, listener) } catch (_: Exception) {}
+    }
+}
+
+/** Von der Nordic-DFU-Bibliothek benötigter Vordergrund-Service. */
+class DfuService : DfuBaseService() {
+    override fun getNotificationTarget(): Class<out Activity> = MainActivity::class.java
+    override fun isDebug(): Boolean = false
+}

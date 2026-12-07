@@ -51,4 +51,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Nordic Secure DFU (Firmware-Update der Melder – nRF-Chip, Buttonless DFU)
+    implementation("no.nordicsemi.android:dfu:2.6.0")
 }
