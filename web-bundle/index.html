@@ -228,7 +228,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-07 11:37 UTC";</script>
+<script>window.__BUNDLE__="2026-12-07 13:10 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -1572,6 +1572,28 @@ function screenCloud(){
 }
 
 /* =================== Firmware-Update (Melder · Nordic Secure DFU) =================== */
+/* ---- Cypress-Flash: AP-Image wählen und flashen ---- */
+function cypressFlash(d,key){
+  const zip=(window.NikoDfu&&NikoDfu.offlinePath)?NikoDfu.offlinePath(key):'';
+  if(!zip){ toast('Firmware nicht gefunden'); return; }
+  let imgs=[]; try{ imgs=JSON.parse(NikoCyDfu.listImages(zip)||'[]'); }catch(_){}
+  const aps=imgs.filter(x=>/AP/i.test(x));
+  if(!aps.length){ toast('Keine AP-Images im Paket'); return; }
+  const ov=el('div','modalov'); const bx=el('div','modalbx'); bx.style.cssText='max-height:80vh;overflow:auto';
+  bx.innerHTML='<div class="mt">AP-Image wählen</div><div class="mm" style="color:#e8503a;font-size:12.5px">Nur Opfer-Melder! Falsches Image macht den Melder vorübergehend funktionslos – mit dem richtigen Image erneut flashbar.</div>';
+  aps.forEach(name=>{ const r=el('div','card'); r.style.cssText='margin:8px 0;cursor:pointer;display:block'; r.innerHTML='<div class="nm">'+name+'</div>';
+    r.onclick=()=>{ ov.remove(); modal('Jetzt flashen','„'+name+'" auf den Melder schreiben? Strom nicht trennen.','Flashen',()=>{ state.dfu={state:'starting'}; state.dfuLog=[]; screenFirmware(); NikoCyDfu.start(d.address, zip, name); }); };
+    bx.appendChild(r); });
+  const row=el('div','mrow'); const cc=el('button','mbtn','Abbrechen'); cc.onclick=()=>ov.remove(); row.appendChild(cc); bx.appendChild(row);
+  ov.appendChild(bx); document.body.appendChild(ov);
+}
+on('cytest',o=>{
+  if(!o)return;
+  if(o.ok){ modalInfo('Bootloader-Test OK ✓','<div style="font-size:14px;line-height:1.7">✓ Verbindung steht, Security-Key akzeptiert<br>Silicon-ID: <b>'+(o.silicon||'?')+'</b><br>Bootloader: <b>'+(o.blVer||'?')+'</b><br>Flash-Zeilen (Array 1): <b>'+(o.rows||'?')+'</b></div>'); }
+  else if(o.state==='connecting'){ toast('Verbinde mit Bootloader …'); }
+  else if(o.message){ modalInfo('Bootloader-Test fehlgeschlagen','<div style="font-size:13.5px;color:#e8503a">'+o.message+'</div>'); }
+});
+
 /* ---- Einfacher Firmware-Flow: Prüfen → Laden (+offline) → Installieren ---- */
 const FW_DEFAULT_VER = 5;
 function fwKey(ver){ return 'fw'+ver; }
@@ -1732,10 +1754,17 @@ function screenFirmware(){
     }
     else if(step==='ready'){
       b.appendChild(el('div','card col','<div class="nm" style="color:#2fb457">✓ Firmware geladen</div><div class="meta" style="margin-top:4px">'+verLabel+' liegt offline bereit.</div>'));
-      b.appendChild(el('div','banner','ℹ︎ Diese Melder nutzen einen <b>Cypress-PSoC-Chip</b> (Firmware als <b>.cyacd</b>), nicht Nordic. Der passende <b>Cypress-Bootloader-Flasher</b> wird gerade gebaut – das Einspielen aus der App ist daher noch nicht aktiv. Bis dahin bitte die Original-App zum Flashen nutzen.'));
-      const fl=el('button','done','Firmware installieren'); fl.style.opacity='.55'; fl.onclick=()=>{
-        modalInfo('Noch nicht verfügbar','<div style="font-size:13.5px;line-height:1.5">Das Paket ist Cypress-PSoC (.cyacd) mit mehreren App-Images (AP1–AP6) + Bootloader (BL1). Der native Cypress-Bootloader-Flasher ist in Arbeit. Die bisherige Nordic-Methode kann .cyacd nicht flashen (daher 4097/4098).</div>');
-      }; b.appendChild(fl);
+      b.appendChild(el('div','banner','⚠︎ Cypress-Flasher im <b>Test</b>. Melder muss im <b>Bootloader-Modus</b> sein (z. B. nach abgebrochenem Original-Update). Nur Opfer-Melder, Strom nicht trennen.'));
+      if(window.NikoCyDfu&&NikoCyDfu.testConnect){
+        const tb=el('button','btnline','1) Bootloader testen (sicher – kein Schreiben)');
+        tb.onclick=()=>{ toast('Teste Bootloader-Verbindung …'); state.dfu=null; screenFirmware(); NikoCyDfu.testConnect(d.address); };
+        b.appendChild(tb);
+      }
+      if(window.NikoCyDfu&&NikoCyDfu.start){
+        const fl=el('button','done','2) Firmware flashen (Cypress)'); fl.onclick=()=>cypressFlash(d,key); b.appendChild(fl);
+      } else {
+        b.appendChild(el('div','hint','Cypress-Flasher braucht die neueste App-Version.'));
+      }
       if(hasOff){ const del=el('button','btnline','Offline-Kopie löschen'); del.onclick=()=>{ NikoDfu.offlineDelete(key); state.fw.step='need'; state.fw.info=null; fwCheck(); }; b.appendChild(del); }
     }
 

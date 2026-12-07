@@ -61,6 +61,44 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     fun abort() { cancelled = true }
 
     /**
+     * Sicherer Live-Test OHNE Schreiben: verbinden → EnterBootloader(Key) →
+     * GetFlashSize → ExitBootloader. Liefert Silicon-ID + Zeilenbereich.
+     * Setzt voraus, dass der Melder im Bootloader-Modus ist.
+     */
+    @JavascriptInterface
+    fun testConnect(address: String) {
+        cancelled = false
+        worker = Thread { runTest(address) }.apply { isDaemon = true; start() }
+    }
+
+    private fun cytestErr(msg: String) { post(JSONObject().put("type", "cytest").put("ok", false).put("message", msg).toString()); cleanup() }
+    private fun runTest(address: String) {
+        try {
+            post(JSONObject().put("type", "cytest").put("ok", false).put("state", "connecting").toString())
+            if (!connect(address)) { cytestErr("Bootloader-Service nicht gefunden – Melder nicht im Bootloader-Modus? (JumpToBoot nötig)"); return }
+            val er = command(CyBtldr.enterBootloader(cksumType, SECURITY_KEY), 8000)
+                ?: run { cytestErr("Keine Antwort auf EnterBootloader"); return }
+            val erp = CyBtldr.parse(cksumType, er)
+            if (erp.status != CyBtldr.SUCCESS) { cytestErr("EnterBootloader: " + CyBtldr.statusText(erp.status)); return }
+            val sid = erp.data.copyOfRange(0, minOf(4, erp.data.size)).joinToString("") { "%02X".format(it) }
+            val blv = if (erp.data.size >= 8) erp.data.copyOfRange(5, 8).joinToString("") { "%02X".format(it) } else "?"
+            var rows = "?"
+            val gf = command(CyBtldr.getFlashSize(cksumType, 1), 5000)
+            if (gf != null) {
+                val dd = CyBtldr.parse(cksumType, gf).data
+                if (dd.size >= 4) {
+                    val s = (dd[0].toInt() and 0xFF) or ((dd[1].toInt() and 0xFF) shl 8)
+                    val e = (dd[2].toInt() and 0xFF) or ((dd[3].toInt() and 0xFF) shl 8)
+                    rows = "$s..$e"
+                }
+            }
+            command(CyBtldr.exitBootloader(cksumType), 2000)
+            cleanup()
+            post(JSONObject().put("type", "cytest").put("ok", true).put("silicon", sid).put("blVer", blv).put("rows", rows).toString())
+        } catch (e: Exception) { cytestErr(e.message ?: "Testfehler") }
+    }
+
+    /**
      * @param address  MAC des Melders (im Bootloader-Modus)
      * @param zipPath  lokale Firmware-ZIP (Nordic-/Cypress-Paket mit .cyacd)
      * @param entry    Dateiname des zu flashenden AP-Images (z. B. "353AP10238.cyacd")
