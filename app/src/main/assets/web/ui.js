@@ -720,8 +720,8 @@ function screenCloud(){
 }
 
 /* =================== Firmware-Update (Melder · Nordic Secure DFU) =================== */
-/* ---- Cypress-Flash: AP-Image wählen und flashen ---- */
-function cypressFlash(d,key){
+/* ---- Cypress-Flash: AP-Image wählen und flashen (für eine MAC) ---- */
+function cypressFlash(addr,key){
   const zip=(window.NikoDfu&&NikoDfu.offlinePath)?NikoDfu.offlinePath(key):'';
   if(!zip){ toast('Firmware nicht gefunden'); return; }
   let imgs=[]; try{ imgs=JSON.parse(NikoCyDfu.listImages(zip)||'[]'); }catch(_){}
@@ -730,11 +730,34 @@ function cypressFlash(d,key){
   const ov=el('div','modalov'); const bx=el('div','modalbx'); bx.style.cssText='max-height:80vh;overflow:auto';
   bx.innerHTML='<div class="mt">AP-Image wählen</div><div class="mm" style="color:#e8503a;font-size:12.5px">Nur Opfer-Melder! Falsches Image macht den Melder vorübergehend funktionslos – mit dem richtigen Image erneut flashbar.</div>';
   aps.forEach(name=>{ const r=el('div','card'); r.style.cssText='margin:8px 0;cursor:pointer;display:block'; r.innerHTML='<div class="nm">'+name+'</div>';
-    r.onclick=()=>{ ov.remove(); modal('Jetzt flashen','„'+name+'" auf den Melder schreiben? Strom nicht trennen.','Flashen',()=>{ state.dfu={state:'starting'}; state.dfuLog=[]; screenFirmware(); NikoCyDfu.start(d.address, zip, name); }); };
+    r.onclick=()=>{ ov.remove(); modal('Jetzt flashen','„'+name+'" auf '+addr+' schreiben? Strom nicht trennen.','Flashen',()=>{ state.dfu={state:'starting'}; state.dfuLog=[]; screenFirmware(); NikoCyDfu.start(addr, zip, name); }); };
     bx.appendChild(r); });
   const row=el('div','mrow'); const cc=el('button','mbtn','Abbrechen'); cc.onclick=()=>ov.remove(); row.appendChild(cc); bx.appendChild(row);
   ov.appendChild(bx); document.body.appendChild(ov);
 }
+/* Bootloader-Scan: findet Melder, die im Bootloader stehen (Cypress-Service) */
+function cyScanStart(d,key){
+  if(!(window.NikoCyDfu&&NikoCyDfu.scanBootloader)){ toast('Bootloader-Scan nicht verfügbar'); return; }
+  const ov=el('div','modalov'); const bx=el('div','modalbx'); bx.style.cssText='max-height:80vh;overflow:auto';
+  bx.innerHTML='<div class="mt">Melder im Bootloader suchen</div><div class="mm" id="cyscanmsg">Suche läuft … bring den Melder mit der Original-App in den Bootloader (Update starten).</div><div id="cyscanlist"></div>';
+  const row=el('div','mrow'); const cc=el('button','mbtn','Schließen'); cc.onclick=()=>{ try{NikoCyDfu.stopScan();}catch(_){}; ov.remove(); state.cyScan=null; }; row.appendChild(cc); bx.appendChild(row);
+  ov.appendChild(bx); document.body.appendChild(ov);
+  state.cyScan={key:key, list:[], ov:ov};
+  NikoCyDfu.scanBootloader();
+}
+on('cyscan',o=>{
+  if(!state.cyScan||!o)return;
+  if(o.done){ const m=$('#cyscanmsg'); if(m)m.textContent=state.cyScan.list.length?('Fertig – '+state.cyScan.list.length+' gefunden. Erneut suchen: Fenster schließen und neu öffnen.'):('Keiner im Bootloader gefunden.'+(o.error?(' ('+o.error+')'):'')); return; }
+  if(!o.address||state.cyScan.list.includes(o.address))return;
+  state.cyScan.list.push(o.address);
+  const lst=$('#cyscanlist'); if(!lst)return;
+  const r=el('div','card'); r.style.cssText='margin:8px 0';
+  r.innerHTML='<div class="nm">'+(o.name||'Bootloader-Melder')+'</div><div class="meta">'+o.address+' · RSSI '+(o.rssi||'?')+'</div>';
+  const bar=el('div'); bar.style.cssText='display:flex;gap:8px;margin-top:8px';
+  const tb=el('button','pilly','Testen'); tb.onclick=()=>{ toast('Teste Bootloader …'); NikoCyDfu.testConnect(o.address); };
+  const fb=el('button','pilly','Flashen'); fb.onclick=()=>{ try{NikoCyDfu.stopScan();}catch(_){}; const k=state.cyScan.key; state.cyScan.ov.remove(); state.cyScan=null; cypressFlash(o.address, k); };
+  bar.appendChild(tb); bar.appendChild(fb); r.appendChild(bar); lst.appendChild(r);
+});
 on('cytest',o=>{
   if(!o)return;
   if(o.ok){ modalInfo('Bootloader-Test OK ✓','<div style="font-size:14px;line-height:1.7">✓ Verbindung steht, Security-Key akzeptiert<br>Silicon-ID: <b>'+(o.silicon||'?')+'</b><br>Bootloader: <b>'+(o.blVer||'?')+'</b><br>Flash-Zeilen (Array 1): <b>'+(o.rows||'?')+'</b></div>'); }
@@ -902,14 +925,10 @@ function screenFirmware(){
     }
     else if(step==='ready'){
       b.appendChild(el('div','card col','<div class="nm" style="color:#2fb457">✓ Firmware geladen</div><div class="meta" style="margin-top:4px">'+verLabel+' liegt offline bereit.</div>'));
-      b.appendChild(el('div','banner','⚠︎ Cypress-Flasher im <b>Test</b>. Melder muss im <b>Bootloader-Modus</b> sein (z. B. nach abgebrochenem Original-Update). Nur Opfer-Melder, Strom nicht trennen.'));
-      if(window.NikoCyDfu&&NikoCyDfu.testConnect){
-        const tb=el('button','btnline','1) Bootloader testen (sicher – kein Schreiben)');
-        tb.onclick=()=>{ toast('Teste Bootloader-Verbindung …'); state.dfu=null; screenFirmware(); NikoCyDfu.testConnect(d.address); };
-        b.appendChild(tb);
-      }
-      if(window.NikoCyDfu&&NikoCyDfu.start){
-        const fl=el('button','done','2) Firmware flashen (Cypress)'); fl.onclick=()=>cypressFlash(d,key); b.appendChild(fl);
+      b.appendChild(el('div','banner','⚠︎ Cypress-Flasher im <b>Test</b>. Nur Opfer-Melder, Strom nicht trennen. Der Melder muss im <b>Bootloader-Modus</b> sein (mit der Original-App ein Update starten, dann hier suchen).'));
+      if(window.NikoCyDfu&&NikoCyDfu.scanBootloader){
+        const sb=el('button','done','Melder im Bootloader suchen → Test / Flash'); sb.onclick=()=>cyScanStart(d,key); b.appendChild(sb);
+        b.appendChild(el('div','hint','Ablauf: Original-App öffnen → Firmware-Update am P41LR starten → sobald es überträgt, Original-App schließen → hier „suchen". Der Melder taucht als Bootloader-Gerät auf; dann „Testen" (sicher) oder „Flashen".'));
       } else {
         b.appendChild(el('div','hint','Cypress-Flasher braucht die neueste App-Version.'));
       }

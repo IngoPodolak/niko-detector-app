@@ -7,8 +7,15 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
+import android.os.ParcelUuid
+import android.os.Handler
+import android.os.Looper
 import android.webkit.JavascriptInterface
 import org.json.JSONObject
 import java.io.File
@@ -58,7 +65,35 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     private fun err(msg: String, code: Int = -1) { emit(ev("error").put("code", code).put("message", msg)) }
 
     @JavascriptInterface
-    fun abort() { cancelled = true }
+    fun abort() { cancelled = true; stopScan() }
+
+    // ---- Bootloader-Scan: findet Melder, die den Cypress-Bootloader-Service anbieten ----
+    private var scanCb: ScanCallback? = null
+    private val mainH = Handler(Looper.getMainLooper())
+    @SuppressLint("MissingPermission")
+    @JavascriptInterface
+    fun scanBootloader() {
+        stopScan()
+        val scanner = mgr.adapter?.bluetoothLeScanner ?: run { post(JSONObject().put("type","cyscan").put("done",true).put("error","Bluetooth aus").toString()); return }
+        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        val seen = HashSet<String>()
+        val cb = object : ScanCallback() {
+            override fun onScanResult(type: Int, r: ScanResult) {
+                val a = r.device.address
+                if (seen.add(a)) post(JSONObject().put("type","cyscan").put("address",a).put("name", r.device.name ?: (r.scanRecord?.deviceName ?: "")).put("rssi", r.rssi).toString())
+            }
+        }
+        scanCb = cb
+        scanner.startScan(listOf(filter), settings, cb)
+        mainH.postDelayed({ stopScan(); post(JSONObject().put("type","cyscan").put("done",true).toString()) }, 8000)
+    }
+    @SuppressLint("MissingPermission")
+    @JavascriptInterface
+    fun stopScan() {
+        try { scanCb?.let { mgr.adapter?.bluetoothLeScanner?.stopScan(it) } } catch (_: Exception) {}
+        scanCb = null
+    }
 
     /**
      * Sicherer Live-Test OHNE Schreiben: verbinden → EnterBootloader(Key) →
