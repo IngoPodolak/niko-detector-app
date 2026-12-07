@@ -317,6 +317,20 @@ function screenUpdate(){
   const b=el('div','body');
   const ver = (window.NikoUpdater&&NikoUpdater.currentVersion)?NikoUpdater.currentVersion():'(Web-Vorschau)';
   b.appendChild(row(IC.gear,'Installierte Version',ver,'',null,false));
+  // ---- Sprache / Language ----
+  if(window.setLang&&window.getLang){
+    b.appendChild(el('div','grp','Sprache'));
+    const lc=el('div','card'); lc.style.cssText='display:flex;align-items:center;gap:8px';
+    lc.appendChild(el('div','nm','Sprache / Language'));
+    const seg=el('div'); seg.style.cssText='margin-left:auto;display:flex;gap:6px';
+    [['de','Deutsch'],['en','English']].forEach(([code,label])=>{
+      const cur=getLang()===code;
+      const btn=el('button', cur?'pilly':'pilly wht', label);
+      btn.onclick=()=>{ if(!cur) setLang(code); };
+      seg.appendChild(btn);
+    });
+    lc.appendChild(seg); b.appendChild(lc);
+  }
   const host=el('div'); host.id='updhost'; host.style.cssText='display:flex;flex-direction:column;gap:10px'; b.appendChild(host);
   const chk=el('button','done','Nach Update suchen');
   chk.onclick=()=>{ if(!window.NikoUpdater){toast('Nur in der App verfügbar');return;} host.innerHTML='<div class="center"><div class="spin"></div></div>'; NikoUpdater.checkForUpdate(); };

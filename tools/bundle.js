@@ -12,7 +12,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const read = f => fs.readFileSync(path.join(web, f), 'utf8');
 const css  = read('style.css');
-const js   = ['native.js', 'ui2.js', 'ui.js'].map(read).join('\n');
+const js   = ['i18n.js', 'native.js', 'ui2.js', 'ui.js'].map(read).join('\n');
 const built = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 
 const html = `<!DOCTYPE html><html lang="de"><head>
