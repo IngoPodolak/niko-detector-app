@@ -792,6 +792,7 @@ on('cygatt',o=>{
 /* JumpToBoot: App versetzt den Melder selbst in den Bootloader; danach automatisch Scan */
 on('cyjump',o=>{
   if(!o||!state.cyjump)return;
+  if(o.round!=null)state.cyjump.round=o.round; if(o.st!=null)state.cyjump.st=o.st;
   if(o.state&&!o.ok&&o.ok!==false){ state.cyjump.state=o.state; renderFw(); return; }
   if(o.ok===false){ state.cyjump.state='error'; state.cyjump.err=o.message||'Fehlgeschlagen'; renderFw(); return; }
   if(o.ok===true){
@@ -969,7 +970,7 @@ function screenFirmware(){
       if(window.NikoCyDfu&&NikoCyDfu.jumpToBoot){
         b.appendChild(el('div','grp','Einfach (App macht alles)'));
         const jb=el('button','done','① Melder in Bootloader versetzen'); jb.onclick=()=>{ state.cyjump={state:'connecting',d:d,key:key}; renderFw(); NikoCyDfu.jumpToBoot(d.address); }; b.appendChild(jb);
-        if(state.cyjump){ const m={connecting:'Verbinde mit Melder (App-Modus) …',handshake:'Handshake …',jumping:'Sende JumpToBoot …',done:'Melder rebootet in den Bootloader …'}; b.appendChild(el('div','hint',(m[state.cyjump.state]||state.cyjump.state)+(state.cyjump.err?(' – '+state.cyjump.err):''))); }
+        if(state.cyjump){ const m={connecting:'Verbinde mit Melder …',handshake:'Handshake …',jumping:'Sende JumpToBoot …',done:'Melder rebootet in den Bootloader …'}; const rd=state.cyjump.round?(' (Stufe '+state.cyjump.round+(state.cyjump.st!=null&&state.cyjump.st>=0?', Status 0x'+state.cyjump.st.toString(16):'')+')'):''; b.appendChild(el('div','hint',(m[state.cyjump.state]||state.cyjump.state)+rd+(state.cyjump.err?(' – '+state.cyjump.err):''))); }
         b.appendChild(el('div','hint','① versetzt den Melder selbst in den Bootloader, danach automatisch ② testen und ③ flashen – ohne Original-App.'));
       }
       if(window.NikoCyDfu&&NikoCyDfu.testConnect){
