@@ -44,6 +44,15 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     // 6-Byte Security-Key aus dem Mitschnitt verifiziert
     private val SECURITY_KEY = byteArrayOf(0x49, 0xA1.toByte(), 0x34, 0xB6.toByte(), 0xC7.toByte(), 0x79)
 
+    // ---- App-Modus (vor dem Reboot): unverschlüsselter Firmware-/Wartungskanal ----
+    // Aus echtem Snoop verifiziert (Service 0003cdd0, Char cdd2=Write, cdd1=Indicate).
+    private val APP_SERVICE = UUID.fromString("0003cdd0-0000-1000-8000-00805f9b0131")
+    private val APP_NOTIFY  = UUID.fromString("0003cdd1-0000-1000-8000-00805f9b0131") // Antworten (Indication)
+    private val APP_WRITE   = UUID.fromString("0003cdd2-0000-1000-8000-00805f9b0131") // Befehle (Write ohne Antwort)
+    // Telegramme byte-genau aus dem Mitschnitt (replay-sicher, in beiden Verbindungen identisch):
+    private val TELE_HELLO = byteArrayOf(0x01, 0x10, 0x00, 0x09, 0x00, 0xFB.toByte(), 0x95.toByte(), 0x1D, 0x01)
+    private val TELE_JUMP  = byteArrayOf(0x01, 0x01, 0x00, 0x08, 0x00, 0xD9.toByte(), 0xCB.toByte(), 0x01)
+
     private val mgr get() = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
     @Volatile private var gatt: BluetoothGatt? = null
     @Volatile private var ch: BluetoothGattCharacteristic? = null
@@ -93,6 +102,107 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     fun stopScan() {
         try { scanCb?.let { mgr.adapter?.bluetoothLeScanner?.stopScan(it) } } catch (_: Exception) {}
         scanCb = null
+    }
+
+    /**
+     * **JumpToBoot** – versetzt den Melder aus dem normalen App-Modus selbst in den
+     * Cypress-Bootloader. Danach rebootet der Melder und bietet den Bootloader-Service an.
+     * Ablauf (aus echtem Snoop): verbinden zu 0003cdd0 → Indication auf cdd1 → Hello + Jump
+     * auf cdd2 schreiben → trennen. Fortschritt als window.nikoEvent({type:'cyjump', ...}).
+     */
+    @JavascriptInterface
+    fun jumpToBoot(address: String) {
+        cancelled = false
+        worker = Thread { runJump(address) }.apply { isDaemon = true; start() }
+    }
+
+    @Volatile private var jGatt: BluetoothGatt? = null
+    @Volatile private var jWrite: BluetoothGattCharacteristic? = null
+    private var jConnLatch: CountDownLatch? = null
+    @Volatile private var jReady = false
+    private var jWriteLatch: CountDownLatch? = null
+    private var jNotifyLatch: CountDownLatch? = null
+    @Volatile private var jNotify: ByteArray? = null
+
+    private fun cyjump(o: JSONObject) = post(o.put("type", "cyjump").toString())
+
+    @SuppressLint("MissingPermission")
+    private fun runJump(address: String) {
+        try {
+            cyjump(JSONObject().put("state", "connecting"))
+            val dev = mgr.adapter.getRemoteDevice(address)
+            jConnLatch = CountDownLatch(1); jReady = false
+            jGatt = if (Build.VERSION.SDK_INT >= 23)
+                dev.connectGatt(ctx, false, jcb, BluetoothDevice.TRANSPORT_LE)
+            else dev.connectGatt(ctx, false, jcb)
+            jConnLatch!!.await(15, TimeUnit.SECONDS)
+            if (!jReady || jWrite == null) {
+                cyjump(JSONObject().put("ok", false).put("message", "App-Service nicht gefunden – ist der Melder eingeschaltet und im Normalbetrieb?"))
+                cleanupJump(); return
+            }
+            cyjump(JSONObject().put("state", "handshake"))
+            if (!jWriteCmd(TELE_HELLO)) { cyjump(JSONObject().put("ok", false).put("message", "Hello fehlgeschlagen")); cleanupJump(); return }
+            // Antwort auf Hello (Indication) kurz abwarten – informativ
+            jNotifyLatch?.await(2500, TimeUnit.MILLISECONDS)
+            cyjump(JSONObject().put("state", "jumping"))
+            jWriteCmd(TELE_JUMP)   // löst Reboot aus → evtl. keine Bestätigung mehr
+            Thread.sleep(400)
+            cleanupJump()
+            cyjump(JSONObject().put("ok", true).put("state", "done"))
+        } catch (e: Exception) {
+            cyjump(JSONObject().put("ok", false).put("message", e.message ?: "JumpToBoot-Fehler")); cleanupJump()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun jWriteCmd(packet: ByteArray): Boolean {
+        val g = jGatt ?: return false; val c = jWrite ?: return false
+        jWriteLatch = CountDownLatch(1); jNotifyLatch = CountDownLatch(1); jNotify = null
+        val ok = if (Build.VERSION.SDK_INT >= 33) {
+            g.writeCharacteristic(c, packet, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothGatt.GATT_SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            run { c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE; c.value = packet; g.writeCharacteristic(c) }
+        }
+        if (!ok) return false
+        jWriteLatch!!.await(3, TimeUnit.SECONDS)
+        return true
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun cleanupJump() {
+        try { jGatt?.disconnect(); jGatt?.close() } catch (_: Exception) {}
+        jGatt = null; jWrite = null
+    }
+
+    private val jcb = object : BluetoothGattCallback() {
+        @SuppressLint("MissingPermission")
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (newState == BluetoothGatt.STATE_CONNECTED) g.discoverServices()
+            else if (newState == BluetoothGatt.STATE_DISCONNECTED) { if (!jReady) jConnLatch?.countDown() }
+        }
+        @SuppressLint("MissingPermission")
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            val svc = g.getService(APP_SERVICE)
+            val w = svc?.getCharacteristic(APP_WRITE)
+            val n = svc?.getCharacteristic(APP_NOTIFY)
+            if (w == null || n == null) { jReady = false; jConnLatch?.countDown(); return }
+            jWrite = w
+            g.setCharacteristicNotification(n, true)
+            val d = n.getDescriptor(CCCD)
+            if (d != null) {
+                // cdd1 liefert Antworten per Indication (0x0200)
+                if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE)
+                else { @Suppress("DEPRECATION") run { d.value = BluetoothGattDescriptor.ENABLE_INDICATION_VALUE; g.writeDescriptor(d) } }
+            } else { jReady = true; jConnLatch?.countDown() }
+        }
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) { jReady = true; jConnLatch?.countDown() }
+        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) { jWriteLatch?.countDown() }
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) { jNotify = value; jNotifyLatch?.countDown() }
+        @Deprecated("Deprecated in Java")
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
+            @Suppress("DEPRECATION") val v = c.value; if (v != null) { jNotify = v; jNotifyLatch?.countDown() }
+        }
     }
 
     /**
