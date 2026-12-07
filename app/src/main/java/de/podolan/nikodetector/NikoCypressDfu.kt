@@ -204,7 +204,7 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
                 // Melder lief schon – Jump würde nicht in den Bootloader führen.
                 cleanupJump()
                 cyjump(JSONObject().put("ok", false).put("st", st)
-                    .put("message", "Melder ist nicht update-bereit (Status 0x03). Bitte Melder kurz stromlos machen, wieder einschalten und SOFORT erneut „① in Bootloader versetzen" – ohne vorher etwas anderes anzutippen."))
+                    .put("message", "Melder ist nicht update-bereit (Status 0x03). Bitte Melder kurz stromlos machen, wieder einschalten und SOFORT erneut auf Stufe 1 tippen – ohne vorher etwas anderes anzutippen."))
                 return
             }
             // Status 0x01 (oder unbekannt): Jump senden
