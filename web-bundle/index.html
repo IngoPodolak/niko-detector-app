@@ -228,7 +228,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 </head><body>
 <div id="app"></div>
 <div id="toast" class="toast"></div>
-<script>window.__BUNDLE__="2026-12-07 10:53 UTC";</script>
+<script>window.__BUNDLE__="2026-12-07 11:02 UTC";</script>
 <script>
 /* ============ Native-Bridge + Protokoll ============ */
 const NATIVE = !!(window.NikoNative && window.NikoNative.startScan);
@@ -922,6 +922,51 @@ function modal(title,msg,okLabel,onOk,cancelLabel){
   row.appendChild(cc); row.appendChild(ok); bx.appendChild(row); ov.appendChild(bx);
   document.body.appendChild(ov);
 }
+/* Eingabe-Dialog (Textfeld) im Modal-Stil */
+function modalPrompt(title,placeholder,defVal,okLabel,onOk){
+  const ov=el('div','modalov'); const bx=el('div','modalbx');
+  bx.innerHTML=`<div class="mt">${title}</div>`;
+  const inp=document.createElement('input'); inp.type='text'; inp.placeholder=placeholder||''; inp.value=defVal||'';
+  inp.style.cssText='border:1.5px solid #e3e3e3;border-radius:10px;padding:11px;font-size:14px;width:100%;margin:12px 0 4px';
+  bx.appendChild(inp);
+  const row=el('div','mrow');
+  const cc=el('button','mbtn','Abbrechen'); cc.onclick=()=>ov.remove();
+  const ok=el('button','mbtn ok',okLabel||'Speichern'); ok.onclick=()=>{ const v=inp.value.trim(); if(!v){inp.style.borderColor='#e8503a';return;} ov.remove(); onOk&&onOk(v); };
+  row.appendChild(cc); row.appendChild(ok); bx.appendChild(row); ov.appendChild(bx);
+  document.body.appendChild(ov); setTimeout(()=>{inp.focus();},50);
+}
+/* Reiner Info-Dialog (nur OK) */
+function modalInfo(title,html,okLabel){
+  const ov=el('div','modalov'); const bx=el('div','modalbx');
+  bx.innerHTML=`<div class="mt">${title}</div><div class="mm">${html}</div>`;
+  const row=el('div','mrow');
+  const ok=el('button','mbtn ok',okLabel||'OK'); ok.onclick=()=>ov.remove();
+  row.appendChild(ok); bx.appendChild(row); ov.appendChild(bx);
+  document.body.appendChild(ov);
+}
+/* Fehler-/Statusmeldungen vom Melder lesen und direkt anzeigen */
+function showErrorState(d){
+  const show=e=>{ const ok=(!e||e==='Kein Fehler'); modalInfo('Fehler-/Statusmeldungen',
+    '<div style="font-size:15px;font-weight:600;color:'+(ok?'#2fb457':'#e8503a')+'">'+(ok?'✓ Kein Fehler':('⚠︎ '+e))+'</div>'+
+    (ok?'<div style="font-size:12.5px;color:#8c8c8c;margin-top:6px">Der Melder meldet keine aktiven Fehler.</div>':'<div style="font-size:12.5px;color:#8c8c8c;margin-top:6px">Rohwert des Melders. Details kläre ich bei Bedarf.</div>')); };
+  if(d.demo){ show(d.live&&d.live.error); return; }
+  toast('Status wird gelesen …');
+  d.request(TG.GetSensorErrorState,[],TG.GetSensorErrorStateReply,2500).then(r=>{
+    if(!r){ modalInfo('Fehler-/Statusmeldungen','<div style="font-size:15px;font-weight:600;color:#e8503a">Keine Antwort vom Melder</div>'); return; }
+    const e=(r.payload&&r.payload.every(x=>x===0))?'Kein Fehler':(r.payload?hex(r.payload):'Kein Fehler');
+    show(e);
+  });
+}
+/* Aktuelle Vorlage benennen und lokal speichern */
+function saveTemplatePrompt(d){
+  const short=manualShort(manualArt(d))||d.pn||'Melder';
+  const def=short+' '+new Date().toLocaleDateString('de-DE');
+  modalPrompt('Als Vorlage speichern','Name der Vorlage',def,'Speichern',name=>{
+    const tpl={ name:name, pn:d.pn||null, short:short, cfg:(d.userCfg?hex(d.userCfg):null), ts:Date.now() };
+    try{ const arr=JSON.parse(localStorage.getItem('niko_templates')||'[]'); arr.unshift(tpl); localStorage.setItem('niko_templates',JSON.stringify(arr.slice(0,100))); }catch(_){}
+    toast('Vorlage „'+name+'" gespeichert');
+  });
+}
 
 /* =================== Login (wie Original) =================== */
 function screenLogin(){
@@ -1305,9 +1350,9 @@ function buildDetectorFab(d,s){
   const defs=[
     ['Test',IC.test,false, act(()=>{ d.ledGreen&&d.ledGreen(); setTimeout(()=>{d.ledOff&&d.ledOff();},1600); toast('Test: LED blinkt grün'); })],
     ['Wartung',IC.wrench,false, act(()=>{ confirmOverlay('Melder neu starten?',()=>{ d.send(TG.RestartDetector); toast('Neustart gesendet'); }); })],
-    ['Benachrichtigungen',IC.bell,false, act(()=>{ d.send(TG.GetSensorErrorState); toast('Fehler-/Statusmeldungen angefragt – Antwort im Info-Log'); })],
+    ['Benachrichtigungen',IC.bell,false, act(()=>{ showErrorState(d); })],
     ['Handbuch',IC.book,false, act(()=>{ openManual(d); })],
-    ['Als Vorlage speichern',IC.star,false, act(()=>{ if(typeof loggedIn==='function'&&loggedIn()){ screenCloud(); nav('s-cloud'); toast('Vorlagen im Cloud-Bereich speichern'); } else { toast('Zum Speichern von Vorlagen anmelden'); screenLogin(); nav('s-login'); } })],
+    ['Als Vorlage speichern',IC.star,false, act(()=>{ saveTemplatePrompt(d); })],
     ['Werksreset',IC.reset,true, act(()=>{ confirmOverlay('Melder wirklich auf Werkseinstellung zurücksetzen?',()=>{ d.send(TG.FactoryReset,[5]); toast('Zurücksetzen gesendet'); },true); })],
   ];
   defs.forEach(([label,icon,danger,fn],i)=>{
