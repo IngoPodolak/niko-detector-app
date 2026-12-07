@@ -729,13 +729,17 @@ function openFirmware(){
   state.fw={ ver:FW_DEFAULT_VER, offline:true, step:'check' };
   screenFirmware(); nav('s-firmware');
 }
+function fwRealLabel(){ const n=state.fw&&state.fw.realName; if(!n)return null; const m=String(n).match(/(\d+[._]\d+(?:[._]\d+)*)/); return m?('v'+m[1].replace(/_/g,'.')):String(n).replace(/\.(zip|dfu|pkg)$/i,''); }
 function fwCheck(){
   if(!state.fw) state.fw={ver:FW_DEFAULT_VER,offline:true};
   const ver=state.fw.ver||FW_DEFAULT_VER, key=fwKey(ver);
   if(window.NikoDfu&&NikoDfu.offlineHas&&NikoDfu.offlineHas(key)){ state.fw.step='ready'; renderFw(); return; }
   if(typeof loggedIn==='function' && !loggedIn()){ state.fw.step='error'; state.fw.msg='Zum Laden der Firmware bitte in „Niko Cloud" anmelden.'; renderFw(); return; }
-  state.fw.step='need'; renderFw();
+  state.fw.step='checking'; renderFw();
+  if(window.NikoCloud&&NikoCloud.fwInfo){ NikoCloud.fwInfo(ver); }
+  else { state.fw.step='need'; renderFw(); }
 }
+on('fwinfo',o=>{ if(!state.fw)return; if(o&&o.fileName)state.fw.realName=o.fileName; state.fw.step='need'; renderFw(); });
 function fwDownload(){
   const ver=state.fw.ver||FW_DEFAULT_VER, key=fwKey(ver);
   if(!(window.NikoCloud&&NikoCloud.fwDownload)){ state.fw.step='error'; state.fw.msg='Bitte App aktualisieren (Firmware-Download fehlt).'; renderFw(); return; }
@@ -750,8 +754,8 @@ function fwVersionPicker(){
   bx.innerHTML='<div class="mt">Firmware-Version</div>';
   const add=(label,sub,fn)=>{ const r=el('div','card'); r.style.cssText='margin:8px 0;cursor:pointer;display:block'; r.innerHTML='<div class="nm">'+label+'</div>'+(sub?'<div class="meta" style="margin-top:2px">'+sub+'</div>':''); r.onclick=()=>{ ov.remove(); fn(); }; bx.appendChild(r); };
   bx.appendChild(el('div','grp','Online (Cloud)'));
-  add('Neueste Version (v'+FW_DEFAULT_VER+')','Aus der Niko-Cloud laden',()=>{ state.fw={ver:FW_DEFAULT_VER,offline:keep,step:'check'}; fwCheck(); });
-  add('Andere Nummer eingeben …','Manuell eine Versionsnummer wählen',()=>{ modalPrompt('Firmware-Version','Versionsnummer',String(FW_DEFAULT_VER),'Übernehmen',v=>{ const n=parseInt(v); if(!isNaN(n)){ state.fw={ver:n,offline:keep,step:'check'}; fwCheck(); } }); });
+  const onlineLabel=fwRealLabel()?('Neueste Version · '+fwRealLabel()):'Neueste Version';
+  add(onlineLabel,'Aus der Niko-Cloud laden',()=>{ state.fw={ver:FW_DEFAULT_VER,offline:keep,step:'check'}; fwCheck(); });
   if(offline.length){
     bx.appendChild(el('div','grp','Offline (geladen)'));
     offline.forEach(o=>{ const v=parseInt(String(o.key||'').replace('fw','')); if(isNaN(v))return;
@@ -851,7 +855,8 @@ function screenFirmware(){
     }
 
     b.appendChild(el('div','grp','Firmware'));
-    const vc=el('div','card flat'); vc.innerHTML='<div class="gr"><div class="nm">Firmware-Version</div></div><div class="val">v'+ver+(hasOff?'  ·  offline ✓':'')+'</div>'; b.appendChild(vc);
+    const verLabel=fwRealLabel()||(step==='checking'?'wird geprüft …':'neueste');
+    const vc=el('div','card flat'); vc.innerHTML='<div class="gr"><div class="nm">Firmware-Version</div></div><div class="val">'+verLabel+(hasOff?'  ·  offline ✓':'')+'</div>'; b.appendChild(vc);
 
     if(step==='checking'||step==='check'){
       b.appendChild(el('div','card col','<div class="nm">Version wird geprüft …</div><div style="height:10px;background:#eee;border-radius:6px;margin-top:10px;overflow:hidden"><div class="dfu-indet"></div></div>'));
@@ -874,10 +879,10 @@ function screenFirmware(){
       const dlb=el('button','done','Firmware herunterladen'); dlb.onclick=()=>fwDownload(); b.appendChild(dlb);
     }
     else if(step==='ready'){
-      b.appendChild(el('div','card col','<div class="nm" style="color:#2fb457">✓ Firmware bereit</div><div class="meta" style="margin-top:4px">v'+ver+' ist geladen und kann eingespielt werden.</div>'));
+      b.appendChild(el('div','card col','<div class="nm" style="color:#2fb457">✓ Firmware bereit</div><div class="meta" style="margin-top:4px">'+verLabel+' ist geladen und kann eingespielt werden.</div>'));
       b.appendChild(el('div','banner','⚠︎ Während des Updates die Stromversorgung nicht trennen. Ein abgebrochener Flash kann den Melder unbrauchbar machen – bitte zuerst an einem Opfer-Melder testen.'));
       const fl=el('button','done','Firmware installieren'); fl.onclick=()=>{
-        modal('Firmware installieren','Jetzt „'+(d?(manualShort(manualArt(d))||d.name):'Melder')+'" auf v'+ver+' aktualisieren? Strom nicht trennen.','Installieren',()=>{
+        modal('Firmware installieren','Jetzt „'+(d?(manualShort(manualArt(d))||d.name):'Melder')+'" aktualisieren ('+verLabel+')? Strom nicht trennen.','Installieren',()=>{
           state.dfu={state:'starting'}; state.dfuLog=[]; screenFirmware();
           NikoDfu.start(d.address, d.name||'Niko', NikoDfu.offlinePath(key));
         });
@@ -916,10 +921,11 @@ on('manual',o=>{
 const DFU_STEPS=[['connecting','Verbinden'],['starting','DFU starten'],['bootloader','Bootloader aktivieren'],['progress','Firmware übertragen'],['validating','Firmware prüfen'],['completed','Fertig – Neustart']];
 function dfuErrorHint(code){
   const c=parseInt(code);
-  if(c===4097) return 'Firmware-Datei nicht gefunden – ZIP erneut in „Niko Cloud" laden.';
+  if(c===4097) return 'Firmware-Datei nicht gefunden – erneut herunterladen.';
   if(c===-1) return 'Firmware-ZIP fehlt lokal – erneut laden.';
+  if(c===4098||c===4099) return 'Das Firmware-Paket passt nicht zu diesem Melder-Update-Verfahren (Formatfehler). Diese Melder nutzen Niko/Arendis eigenes DFU-Format – das Flashen muss darauf umgestellt werden (in Arbeit).';
   if(c===10||c===133) return 'Verbindung zum Melder verloren – näher herangehen, Störquellen vermeiden, erneut versuchen.';
-  if(c>=0x1000&&c<0x2000) return 'Melder hat die Firmware abgelehnt (Remote-DFU-Fehler) – ggf. falsches/der Chip-signierte Paket. Nur passende Niko-Firmware verwenden.';
+  if(c>=0x2000&&c<0x4000) return 'Melder hat die Firmware abgelehnt (Remote-DFU-Fehler) – nur passende Niko-Firmware verwenden.';
   if(c===4096) return 'Gerät nicht gefunden – Melder evtl. schon im Bootloader; Strom kurz trennen und erneut.';
   return 'Erneut versuchen; bleibt es, Melder kurz stromlos machen.';
 }

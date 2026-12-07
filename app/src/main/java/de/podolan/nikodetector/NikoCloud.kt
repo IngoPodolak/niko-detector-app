@@ -184,6 +184,22 @@ class NikoCloud(
             } catch (e: Exception) { emit(fwErr(e.message ?: "Fehler")) }
         }
     }
+    /** Nur Metadaten (echter Dateiname/Version) – ohne Download. */
+    @JavascriptInterface
+    fun fwInfo(version: Int) {
+        scope.launch {
+            try {
+                val c = cfg(); val base = c.optString("baseUrl")
+                val meta = withContext(Dispatchers.IO) { authed("GET", base.trimEnd('/') + "/api/firmware/download?version=" + version, null, false) }
+                val status = meta.optInt("status", -1)
+                val j = try { JSONObject(meta.optString("body", "")) } catch (e: Exception) { JSONObject() }
+                val fileName = j.optString("fileName", j.optString("FileName", ""))
+                emit(JSONObject().put("type", "fwinfo").put("version", version).put("status", status).put("fileName", fileName).toString())
+            } catch (e: Exception) {
+                emit(JSONObject().put("type", "fwinfo").put("version", version).put("status", -1).put("fileName", "").toString())
+            }
+        }
+    }
     private fun fwErr(msg: String) = JSONObject().put("type", "fw").put("state", "error").put("message", msg).toString()
     private fun headStr(f: File): String = try {
         f.inputStream().use { val b = ByteArray(120); val n = it.read(b); if (n > 0) String(b, 0, n).replace(Regex("[\\r\\n\\t]"), " ").trim() else "" }
