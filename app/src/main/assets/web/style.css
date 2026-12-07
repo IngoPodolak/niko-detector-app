@@ -73,6 +73,21 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:#fff;borde
 .bar i{display:block;height:100%;background:var(--green);transition:width .3s}
 .fab{position:absolute;right:20px;bottom:24px;width:50px;height:50px;border-radius:50%;background:#1b1b1b;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer;border:none}
 .fab svg{width:24px;height:24px;color:var(--yellow)}
+.fab-x{color:var(--yellow);font-size:22px;line-height:1;font-weight:400}
+.sd-scrim{position:absolute;inset:0;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .18s;z-index:40}
+.sd-scrim.on{opacity:1;pointer-events:auto}
+.sd-wrap{position:absolute;right:20px;bottom:24px;z-index:41;display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+.sd-wrap .fab{position:static}
+.sd-items{display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+.sd-item{display:flex;align-items:center;gap:12px;opacity:0;transform:translateY(12px);transition:opacity .16s ease,transform .16s ease;pointer-events:none}
+.sd-wrap.on .sd-item{opacity:1;transform:none;pointer-events:auto}
+.sd-lbl{background:#fff;color:#1b1b1b;font-size:13px;font-weight:600;padding:7px 12px;border-radius:9px;box-shadow:0 2px 9px rgba(0,0,0,.2);white-space:nowrap}
+.sd-btn{width:46px;height:46px;border-radius:50%;background:var(--yellow);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 11px rgba(0,0,0,.26);border:none;cursor:pointer;flex:0 0 auto;padding:0}
+.sd-btn svg{width:22px;height:22px;color:#1b1b1b}
+.sd-btn.danger{background:#d9534f}
+.sd-btn.danger svg{color:#fff}
+.dfu-indet{height:100%;width:40%;background:var(--yellowln,#f5b100);border-radius:6px;animation:dfuIndet 1.2s ease-in-out infinite}
+@keyframes dfuIndet{0%{margin-left:-40%}100%{margin-left:100%}}
 .ring{width:96px;height:96px;border-radius:50%;margin:10px auto;position:relative;display:flex;align-items:center;justify-content:center}
 .ring::after{content:'';position:absolute;inset:9px;background:#fff;border-radius:50%}
 .ring b{position:relative;z-index:1;font-size:16px}

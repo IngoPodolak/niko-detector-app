@@ -10,6 +10,11 @@ const IC = {
   test:'<svg viewBox="0 0 30 30"><rect x="7" y="4" width="16" height="22" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M11 10h8M11 15h8M11 20h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
   gear:'<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15 4v3M15 23v3M4 15h3M23 15h3M7 7l2 2M21 21l2 2M23 7l-2 2M9 21l-2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
   gauge:'<svg viewBox="0 0 30 30"><path d="M6 20a9 9 0 1 1 18 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M15 20l5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  wrench:'<svg viewBox="0 0 30 30"><path d="M21 6a5 5 0 0 1-6 6l-6 6 3 3 6-6a5 5 0 0 0 6-6l-3 3-3-1-1-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+  bell:'<svg viewBox="0 0 30 30"><path d="M15 5a6 6 0 0 1 6 6c0 5 2 7 2 7H7s2-2 2-7a6 6 0 0 1 6-6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M13 23a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+  book:'<svg viewBox="0 0 30 30"><path d="M6 6h7a2 2 0 0 1 2 2 2 2 0 0 1 2-2h7v16h-7a2 2 0 0 0-2 2 2 2 0 0 0-2-2H6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+  star:'<svg viewBox="0 0 30 30"><path d="M15 5l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+  reset:'<svg viewBox="0 0 30 30"><path d="M8 15a7 7 0 1 1 2 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M10 14l-2 6-6-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 const $ = s => document.querySelector(s);
 const el = (t,c,h) => { const e=document.createElement(t); if(c)e.className=c; if(h!=null)e.innerHTML=h; return e; };
@@ -19,6 +24,18 @@ const state = { mode:null, dev:null, scan:{}, demo:null, tab:0 };
 
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2400); }
 function nav(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on')); $('#'+id).classList.add('on'); window.scrollTo(0,0); }
+function confirmOverlay(msg,onYes,danger){
+  const ov=el('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:120;display:flex;align-items:center;justify-content:center;padding:26px';
+  const c=el('div'); c.style.cssText='background:#fff;border-radius:16px;padding:20px;max-width:300px;width:100%;box-shadow:0 12px 34px rgba(0,0,0,.3)';
+  c.innerHTML='<div style="font-size:15px;font-weight:600;color:#1b1b1b;line-height:1.4;margin-bottom:16px">'+msg+'</div>';
+  const bar=el('div'); bar.style.cssText='display:flex;gap:10px';
+  const no=el('button','btnline','Abbrechen'); no.style.flex='1'; no.onclick=()=>ov.remove();
+  const yes=el('button','btnline','Bestätigen'); yes.style.flex='1';
+  if(danger){ yes.style.borderColor='#d9534f'; yes.style.color='#d9534f'; }
+  yes.onclick=()=>{ ov.remove(); onYes(); };
+  bar.appendChild(no); bar.appendChild(yes); c.appendChild(bar); ov.appendChild(c);
+  document.body.appendChild(ov);
+}
 
 function topBar(title,{x,sub,tabs,activeTab,onTab}={}){
   const w=el('div','top'); const tb=el('div','topbar');
@@ -381,8 +398,50 @@ function screenDetector(){
     b.appendChild(cp);
   }
   s.appendChild(b);
-  const fab=el('button','fab',IC.gear); fab.onclick=()=>{ state.tab=2; state.chan=null; screenDetector(); };
-  s.appendChild(fab);
+  buildDetectorFab(d,s);
+}
+
+/* Produkt-Handbuch (Online-Handbuch von guide.niko.eu) im nativen Viewer öffnen.
+ * Artikelnummer = d.pn (z. B. 353-651421). Sprache aus dem Gerät abgeleitet. */
+function manualLang(){ const l=(navigator.language||'en').slice(0,2).toLowerCase();
+  return ['en','de','nl','fr','da','sk','sv','pl'].includes(l)?l:'en'; }
+function openManual(d){
+  const art=(d&&d.pn&&/^\d{3}-\d+$/.test(d.pn))?d.pn:null;
+  const lang=manualLang();
+  const url=art?('https://guide.niko.eu/'+lang+'/hmdet/lv/'+art):('https://guide.niko.eu/'+lang+'/hmdet/lv');
+  let short=null; try{ if(art&&typeof DETECTORS!=='undefined'){ const e=DETECTORS.find(x=>x.name===art); if(e)short=e.short; } }catch(_){}
+  const title='Handbuch'+(short?(' · '+short):(art?(' · '+art):''));
+  if(window.NikoManual&&NikoManual.open){ NikoManual.open(url,title); }
+  else { try{ window.open(url,'_blank'); }catch(e){} toast('Handbuch: '+url); }
+}
+
+/* Schwebendes Speed-Dial unten rechts – wie in der Original-App
+ * (Test · Wartung · Benachrichtigungen · Handbuch · Als Vorlage speichern · Werksreset) */
+function buildDetectorFab(d,s){
+  const scrim=el('div','sd-scrim'); s.appendChild(scrim);
+  const wrap=el('div','sd-wrap');
+  const items=el('div','sd-items'); wrap.appendChild(items);
+  const close=()=>{ wrap.classList.remove('on'); scrim.classList.remove('on'); fab.innerHTML=IC.gear; };
+  const act=fn=>()=>{ close(); fn(); };
+  const defs=[
+    ['Test',IC.test,false, act(()=>{ d.ledGreen&&d.ledGreen(); setTimeout(()=>{d.ledOff&&d.ledOff();},1600); toast('Test: LED blinkt grün'); })],
+    ['Wartung',IC.wrench,false, act(()=>{ confirmOverlay('Melder neu starten?',()=>{ d.send(TG.RestartDetector); toast('Neustart gesendet'); }); })],
+    ['Benachrichtigungen',IC.bell,false, act(()=>{ d.send(TG.GetSensorErrorState); toast('Fehler-/Statusmeldungen angefragt – Antwort im Info-Log'); })],
+    ['Handbuch',IC.book,false, act(()=>{ openManual(d); })],
+    ['Als Vorlage speichern',IC.star,false, act(()=>{ if(typeof loggedIn==='function'&&loggedIn()){ screenCloud(); nav('s-cloud'); toast('Vorlagen im Cloud-Bereich speichern'); } else { toast('Zum Speichern von Vorlagen anmelden'); screenLogin(); nav('s-login'); } })],
+    ['Werksreset',IC.reset,true, act(()=>{ confirmOverlay('Melder wirklich auf Werkseinstellung zurücksetzen?',()=>{ d.send(TG.FactoryReset,[5]); toast('Zurücksetzen gesendet'); },true); })],
+  ];
+  defs.forEach(([label,icon,danger,fn],i)=>{
+    const it=el('div','sd-item'); it.style.transitionDelay=(0.03*(defs.length-i))+'s';
+    const lb=el('div','sd-lbl',label);
+    const bt=el('button','sd-btn'+(danger?' danger':''),icon); bt.onclick=fn;
+    it.appendChild(lb); it.appendChild(bt); items.appendChild(it);
+  });
+  const fab=el('button','fab',IC.gear);
+  fab.onclick=()=>{ const open=wrap.classList.toggle('on'); scrim.classList.toggle('on',open); fab.innerHTML=open?'<span class="fab-x">✕</span>':IC.gear; };
+  scrim.onclick=close;
+  wrap.appendChild(fab);
+  s.appendChild(wrap);
 }
 /* ---- UserConfig-Dekodierung (aus dem Original-Bytecode verifiziert) ----
  * Payload-Aufbau: 25 Byte System-Header, dann 5 Zonen à 27 Byte.
@@ -602,14 +661,58 @@ function screenFirmware(){
 
   if(prog && prog.state){
     b.appendChild(el('div','grp','Status'));
-    const map={connecting:'Verbinde …',starting:'DFU startet …',bootloader:'Wechsel in Bootloader …',validating:'Firmware wird geprüft …',completed:'✓ Fertig – Melder startet neu',aborted:'Abgebrochen',error:'Fehler'};
-    const label=prog.state==='progress'?('Übertrage … '+(prog.percent||0)+'%'+(prog.total>1?' (Teil '+prog.part+'/'+prog.total+')':'')):(map[prog.state]||prog.state);
-    const card=el('div','card col'); card.innerHTML='<div class="nm">'+label+'</div>'+
-      (prog.state==='progress'?'<div style="height:8px;background:#eee;border-radius:5px;margin-top:10px;overflow:hidden"><div style="height:100%;width:'+(prog.percent||0)+'%;background:var(--yellowln,#f5b100)"></div></div>':'')+
-      (prog.state==='error'?'<div class="meta" style="margin-top:6px;color:#e8503a">Code '+(prog.code)+': '+(prog.message||'')+'</div>':'');
-    b.appendChild(card);
-    if(running){ const ab=el('button','btnline','Abbrechen'); ab.onclick=()=>{ if(window.NikoDfu)NikoDfu.abort(); }; b.appendChild(ab); }
-    if(prog.state==='completed'){ const ok=el('button','done','Fertig'); ok.onclick=()=>{ state.dfu=null; state.tab=3; screenDetector(); nav('s-detector'); }; b.appendChild(ok); }
+
+    // Fortschrittsbalken + Prozent + Geschwindigkeit (nur während Übertragung)
+    if(prog.state==='progress'){
+      const pct=prog.percent||0; const spd=prog.speed?(Math.round(prog.speed/1024*10)/10+' kB/s'):'';
+      const pcard=el('div','card col');
+      pcard.innerHTML='<div style="display:flex;justify-content:space-between;align-items:baseline"><div class="nm">Firmware übertragen … '+pct+'%</div>'+
+        '<div class="meta">'+(prog.total>1?'Teil '+prog.part+'/'+prog.total+'  ·  ':'')+spd+'</div></div>'+
+        '<div style="height:10px;background:#eee;border-radius:6px;margin-top:10px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:var(--yellowln,#f5b100);transition:width .25s"></div></div>';
+      b.appendChild(pcard);
+    } else if(prog.state!=='error'&&prog.state!=='aborted'&&prog.state!=='completed'){
+      // Vorbereitungsphase: unbestimmter Balken
+      const map={connecting:'Verbinde mit Melder …',starting:'DFU wird gestartet …',bootloader:'Melder wechselt in den Bootloader …',validating:'Firmware wird geprüft …'};
+      const pcard=el('div','card col');
+      pcard.innerHTML='<div class="nm">'+(map[prog.state]||prog.state)+'</div>'+
+        '<div style="height:10px;background:#eee;border-radius:6px;margin-top:10px;overflow:hidden"><div class="dfu-indet"></div></div>';
+      b.appendChild(pcard);
+    } else if(prog.state==='completed'){
+      b.appendChild(el('div','card col','<div class="nm" style="color:#2fb457">✓ Firmware erfolgreich eingespielt</div><div class="meta" style="margin-top:4px">Der Melder startet neu. Danach kann er wieder verbunden werden.</div>'));
+    }
+
+    // Fehler/Abbruch – prominent mit Klartext-Hinweis
+    if(prog.state==='error'){
+      const ec=el('div','card col'); ec.style.border='1.5px solid #e8503a';
+      ec.innerHTML='<div class="nm" style="color:#e8503a">✕ Fehler beim Update</div>'+
+        '<div class="meta" style="margin-top:6px"><b>Code '+prog.code+'</b>'+(prog.message?': '+prog.message:'')+'</div>'+
+        '<div class="meta" style="margin-top:6px;color:#444">'+dfuErrorHint(prog.code)+'</div>';
+      b.appendChild(ec);
+    }
+    if(prog.state==='aborted') b.appendChild(el('div','card col','<div class="nm" style="color:#e8503a">Update abgebrochen</div><div class="meta" style="margin-top:4px">Der Melder kann unvollständig sein – Update erneut starten, nicht stromlos lassen.</div>'));
+
+    // Schritt-Timeline – zeigt, wo es gerade steht bzw. hängt
+    b.appendChild(el('div','grp','Ablauf'));
+    const done=new Set((state.dfuLog||[]).map(x=>x.state));
+    const order=DFU_STEPS.map(s=>s[0]);
+    const curIdx=order.indexOf(prog.state);
+    const tl=el('div','card col');
+    DFU_STEPS.forEach(([st,lbl],i)=>{
+      let icon,col;
+      if(prog.state==='error'||prog.state==='aborted'){ if(i<curIdx||done.has(st)){icon='✓';col='#2fb457';} else if(order.indexOf(prog.state)===-1&&i===curIdx){icon='●';col='#e8503a';} else {icon='○';col='#bbb';} }
+      else if(st===prog.state){ icon=(st==='completed')?'✓':'◐'; col=(st==='completed')?'#2fb457':'#f5b100'; }
+      else if(done.has(st)||(curIdx>-1&&i<curIdx)){ icon='✓'; col='#2fb457'; }
+      else { icon='○'; col='#bbb'; }
+      const extra=(st==='progress'&&(done.has('progress')||st===prog.state))?(' · '+(prog.state==='progress'?prog.percent+'%':'100%')):'';
+      const r=el('div'); r.style.cssText='display:flex;align-items:center;gap:10px;padding:5px 0';
+      r.innerHTML='<span style="width:18px;text-align:center;color:'+col+';font-weight:700">'+icon+'</span><span style="font-size:14px;color:'+(col==='#bbb'?'#aaa':'#1b1b1b')+'">'+lbl+extra+'</span>';
+      tl.appendChild(r);
+    });
+    b.appendChild(tl);
+
+    if(running){ const ab=el('button','btnline','Update abbrechen'); ab.onclick=()=>{ if(window.NikoDfu)NikoDfu.abort(); toast('Abbruch angefordert …'); }; b.appendChild(ab); }
+    if(prog.state==='completed'){ const ok=el('button','done','Fertig'); ok.onclick=()=>{ state.dfu=null; state.dfuLog=null; state.tab=3; screenDetector(); nav('s-detector'); }; b.appendChild(ok); }
+    if(prog.state==='error'||prog.state==='aborted'){ const rt=el('button','btnline','Zurück'); rt.onclick=()=>{ state.dfu=null; state.dfuLog=null; screenFirmware(); }; b.appendChild(rt); }
   }
 
   if(!running){
@@ -638,8 +741,26 @@ function screenFirmware(){
   }
   s.appendChild(b);
 }
-on('dfu',o=>{ state.dfu=Object.assign({},o); if($('#s-firmware').classList.contains('on'))screenFirmware();
-  if(o.state==='completed')toast('Firmware-Update fertig'); if(o.state==='error')toast('DFU-Fehler: '+(o.message||o.code)); });
+on('dfu',o=>{ state.dfu=Object.assign({},o); state.dfu.t=Date.now();
+  if(!state.dfuLog)state.dfuLog=[];
+  const last=state.dfuLog[state.dfuLog.length-1];
+  if(o.state==='progress'){ if(last&&last.state==='progress'){ last.percent=o.percent; last.part=o.part; last.total=o.total; last.speed=o.speed; last.t=Date.now(); } else state.dfuLog.push(Object.assign({t:Date.now()},o)); }
+  else if(!last||last.state!==o.state) state.dfuLog.push(Object.assign({t:Date.now()},o));
+  if(['starting','connecting'].includes(o.state)&&(!last)) state.dfuStart=Date.now();
+  if($('#s-firmware').classList.contains('on'))screenFirmware();
+  if(o.state==='completed')toast('Firmware-Update fertig'); if(o.state==='error')toast('DFU-Fehler: '+(o.message||o.code)); if(o.state==='aborted')toast('DFU abgebrochen'); });
+
+/* Nordic-DFU-Schritte in Reihenfolge + Klartext */
+const DFU_STEPS=[['connecting','Verbinden'],['starting','DFU starten'],['bootloader','Bootloader aktivieren'],['progress','Firmware übertragen'],['validating','Firmware prüfen'],['completed','Fertig – Neustart']];
+function dfuErrorHint(code){
+  const c=parseInt(code);
+  if(c===4097) return 'Firmware-Datei nicht gefunden – ZIP erneut in „Niko Cloud" laden.';
+  if(c===-1) return 'Firmware-ZIP fehlt lokal – erneut laden.';
+  if(c===10||c===133) return 'Verbindung zum Melder verloren – näher herangehen, Störquellen vermeiden, erneut versuchen.';
+  if(c>=0x1000&&c<0x2000) return 'Melder hat die Firmware abgelehnt (Remote-DFU-Fehler) – ggf. falsches/der Chip-signierte Paket. Nur passende Niko-Firmware verwenden.';
+  if(c===4096) return 'Gerät nicht gefunden – Melder evtl. schon im Bootloader; Strom kurz trennen und erneut.';
+  return 'Erneut versuchen; bleibt es, Melder kurz stromlos machen.';
+}
 
 /* =================== Boot =================== */
 function initScreens(){

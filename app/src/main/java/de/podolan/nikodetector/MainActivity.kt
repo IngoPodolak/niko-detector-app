@@ -6,9 +6,15 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -23,10 +29,13 @@ import java.net.URL
 class MainActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
+    private lateinit var root: FrameLayout
     private lateinit var ble: NikoBle
     private lateinit var updater: Updater
     private lateinit var cloud: NikoCloud
     private lateinit var dfu: NikoDfu
+    private var manualOverlay: View? = null
+    private var manualWeb: WebView? = null
     private val repo = "IngoPodolak/niko-detector-app"
     private val prefs by lazy { getSharedPreferences("niko", Context.MODE_PRIVATE) }
 
@@ -35,7 +44,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         web = WebView(this)
-        setContentView(web)
+        root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.webViewClient = WebViewClient()
@@ -61,6 +72,7 @@ class MainActivity : AppCompatActivity() {
         web.addJavascriptInterface(Dev(), "NikoDev")
         web.addJavascriptInterface(cloud, "NikoCloud")
         web.addJavascriptInterface(dfu, "NikoDfu")
+        web.addJavascriptInterface(Manual(), "NikoManual")
 
         requestBlePermissions()
         loadUi()
@@ -106,6 +118,75 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun isRemote(): Boolean = prefs.getBoolean("remote_ui", true)
     }
 
+    /**
+     * JS-Schnittstelle `NikoManual`: zeigt das Online-Handbuch (guide.niko.eu)
+     * in einem eigenen Vollbild-WebView innerhalb der App, mit Zurück-Leiste.
+     */
+    @SuppressLint("SetJavaScriptEnabled")
+    inner class Manual {
+        @JavascriptInterface fun open(url: String, title: String?) {
+            runOnUiThread {
+                if (manualOverlay != null) closeManual()
+                val dp = resources.displayMetrics.density
+                val col = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(0xFFF1F1F2.toInt())
+                }
+                // Kopfleiste mit Zurück-Button
+                val bar = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundColor(Color.WHITE)
+                    setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
+                }
+                val back = TextView(this@MainActivity).apply {
+                    text = "‹  Zurück"
+                    textSize = 16f
+                    setTextColor(0xFF1B1B1B.toInt())
+                    setOnClickListener { closeManual() }
+                }
+                val ttl = TextView(this@MainActivity).apply {
+                    text = title ?: "Handbuch"
+                    textSize = 16f
+                    setTextColor(0xFF1B1B1B.toInt())
+                    setPadding((16 * dp).toInt(), 0, 0, 0)
+                }
+                bar.addView(back); bar.addView(ttl)
+                val mw = WebView(this@MainActivity).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
+                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = true
+                    webViewClient = WebViewClient()
+                    loadUrl(url)
+                }
+                col.addView(bar, LinearLayout.LayoutParams(-1, -2))
+                col.addView(mw, LinearLayout.LayoutParams(-1, -1))
+                ViewCompat.setOnApplyWindowInsetsListener(col) { v, insets ->
+                    val b = insets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                    )
+                    v.setPadding(b.left, b.top, b.right, b.bottom)
+                    insets
+                }
+                root.addView(col, FrameLayout.LayoutParams(-1, -1))
+                manualOverlay = col
+                manualWeb = mw
+            }
+        }
+    }
+
+    private fun closeManual() {
+        runOnUiThread {
+            manualWeb?.let { it.loadUrl("about:blank"); it.destroy() }
+            manualOverlay?.let { root.removeView(it) }
+            manualWeb = null
+            manualOverlay = null
+        }
+    }
+
     /** Push a native event into JS: window.nikoEvent(obj). */
     private fun post(json: String) {
         runOnUiThread {
@@ -140,6 +221,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onBackPressed() {
+        // Handbuch-Overlay zuerst schließen
+        if (manualWeb != null) {
+            val mw = manualWeb!!
+            if (mw.canGoBack()) { mw.goBack(); return }
+            closeManual(); return
+        }
         web.evaluateJavascript("window.nikoBack && window.nikoBack();") { handled ->
             if (handled != "true") super.onBackPressed()
         }
