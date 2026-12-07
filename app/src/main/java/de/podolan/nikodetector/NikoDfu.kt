@@ -68,6 +68,38 @@ class NikoDfu(private val ctx: Context, private val post: (String) -> Unit) {
     @JavascriptInterface
     fun abort() { controller?.abort() }
 
+    // ---- Persistente, validierte Offline-Ablage der Firmware-ZIP ----
+    private fun fwDir() = File(ctx.filesDir, "firmware").apply { mkdirs() }
+
+    @JavascriptInterface
+    fun offlineHas(key: String): Boolean { val f = File(fwDir(), "$key.zip"); return f.exists() && f.length() > 100 }
+
+    @JavascriptInterface
+    fun offlinePath(key: String): String { val f = File(fwDir(), "$key.zip"); return if (f.exists()) f.absolutePath else "" }
+
+    @JavascriptInterface
+    fun offlineDelete(key: String) { File(fwDir(), "$key.zip").delete() }
+
+    /** Kopiert die (heruntergeladene) Datei validiert als {key}.zip in den App-Speicher. */
+    @JavascriptInterface
+    fun store(srcPath: String, key: String) {
+        try {
+            val src = File(srcPath)
+            if (!src.exists() || src.length() < 100) {
+                emit(JSONObject().put("type", "fw").put("state", "error").put("message", "Download leer/fehlgeschlagen")); return
+            }
+            val head = src.inputStream().use { val b = ByteArray(4); it.read(b); b }
+            if (!(head[0].toInt() == 0x50 && head[1].toInt() == 0x4B)) { // "PK" = ZIP
+                emit(JSONObject().put("type", "fw").put("state", "error").put("message", "Keine gültige Firmware-ZIP (evtl. Anmeldung/Download-Fehler)")); return
+            }
+            val dest = File(fwDir(), "$key.zip")
+            src.copyTo(dest, overwrite = true)
+            emit(JSONObject().put("type", "fw").put("state", "stored").put("key", key).put("path", dest.absolutePath).put("bytes", dest.length()))
+        } catch (e: Exception) {
+            emit(JSONObject().put("type", "fw").put("state", "error").put("message", e.message ?: "Fehler"))
+        }
+    }
+
     fun cleanup() {
         try { DfuServiceListenerHelper.unregisterProgressListener(ctx, listener) } catch (_: Exception) {}
     }

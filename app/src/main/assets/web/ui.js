@@ -405,7 +405,7 @@ function screenDetector(){
     nm.appendChild(ni); nm.appendChild(nb); b.appendChild(nm);
     b.appendChild(dangerBtn('Melder neu starten','Neustart bestätigen',()=>{ d.send(TG.RestartDetector); toast('Neustart gesendet'); }));
     b.appendChild(dangerBtn('Auf Werkseinstellung zurücksetzen','Wirklich zurücksetzen?',()=>{ d.send(TG.FactoryReset,[5]); toast('Zurücksetzen gesendet'); }));
-    const fw=el('button','btnline','Firmware-Update (Melder) …'); fw.onclick=()=>{ screenFirmware(); nav('s-firmware'); };
+    const fw=el('button','btnline','Firmware-Update (Melder) …'); fw.onclick=()=>{ openFirmware(); };
     b.appendChild(fw);
 
     b.appendChild(el('div','grp','Handbuch'));
@@ -720,6 +720,44 @@ function screenCloud(){
 }
 
 /* =================== Firmware-Update (Melder · Nordic Secure DFU) =================== */
+/* ---- Einfacher Firmware-Flow: Prüfen → Laden (+offline) → Installieren ---- */
+const FW_DEFAULT_VER = 5;
+function fwKey(ver){ return 'fw'+ver; }
+function renderFw(){ if($('#s-firmware').classList.contains('on'))screenFirmware(); }
+function openFirmware(){
+  state.dfu=null; state.dfuLog=null;
+  state.fw={ ver:FW_DEFAULT_VER, offline:true, step:'check' };
+  screenFirmware(); nav('s-firmware');
+}
+function fwCheck(){
+  if(!state.fw) state.fw={ver:FW_DEFAULT_VER,offline:true};
+  const ver=state.fw.ver||FW_DEFAULT_VER, key=fwKey(ver);
+  if(window.NikoDfu&&NikoDfu.offlineHas&&NikoDfu.offlineHas(key)){ state.fw.step='ready'; renderFw(); return; }
+  if(typeof loggedIn==='function' && !loggedIn()){ state.fw.step='error'; state.fw.msg='Zum Laden der Firmware bitte in „Niko Cloud" anmelden.'; renderFw(); return; }
+  state.fw.step='checking'; renderFw();
+  cloudRequest('GET','/api/firmware/download?version='+ver).then(o=>{
+    const j=cloudJson(o);
+    if(j&&j.url){ state.fw.info={url:j.url}; state.fw.step='need'; }
+    else { state.fw.step='error'; state.fw.msg='Firmware-Info konnte nicht geladen werden (Status '+(o?o.status:'—')+').'; }
+    renderFw();
+  });
+}
+function fwDownload(){
+  const ver=state.fw.ver||FW_DEFAULT_VER, key=fwKey(ver);
+  if(!state.fw.info||!state.fw.info.url){ fwCheck(); return; }
+  state.fw.step='downloading'; renderFw();
+  cloudRequest('GET',state.fw.info.url,null,true).then(o=>{
+    if(o&&o.file){ NikoDfu.store(o.file, key); } // Ergebnis kommt als 'fw'-Event
+    else { state.fw.step='error'; state.fw.msg='Download fehlgeschlagen (Status '+(o?o.status:'—')+').'; renderFw(); }
+  });
+}
+on('fw',o=>{
+  if(!state.fw)return;
+  if(o.state==='stored'){ state.fw.step='ready'; toast('Firmware geladen ('+Math.round((o.bytes||0)/1024)+' KB)'); }
+  else if(o.state==='error'){ state.fw.step='error'; state.fw.msg=o.message||'Firmware-Datei ungültig.'; }
+  renderFw();
+});
+
 function screenFirmware(){
   const d=state.dev; const s=$('#s-firmware'); s.innerHTML='';
   s.appendChild(topBar('Firmware-Update',{x:()=>{ state.tab=3; screenDetector(); nav('s-detector'); }}));
@@ -788,28 +826,61 @@ function screenFirmware(){
   }
 
   if(!running){
-    b.appendChild(el('div','grp','1 · Firmware-Paket (Nordic DFU-ZIP)'));
-    if(state.fwFileBin){
-      b.appendChild(mk('Geladen', (state.fwName||'firmware.zip')));
-    } else {
-      b.appendChild(el('div','card col','<div class="nm">Noch keine Firmware geladen</div><div class="meta" style="margin-top:4px">Lade das Firmware-ZIP in „Niko Cloud → Firmware herunterladen". Es wird hier zum Flashen vorgehalten.</div>'));
-      const go=el('button','btnline','Zur Firmware-Download'); go.onclick=()=>{ screenCloud(); nav('s-cloud'); }; b.appendChild(go);
+    if(!state.fw) state.fw={ver:FW_DEFAULT_VER,offline:true,step:'check'};
+    const ver=state.fw.ver||FW_DEFAULT_VER, key=fwKey(ver);
+    const hasOff=!!(window.NikoDfu&&NikoDfu.offlineHas&&NikoDfu.offlineHas(key));
+    let step=state.fw.step||(hasOff?'ready':'check');
+
+    const fwNative = window.NikoDfu && NikoDfu.store && NikoDfu.offlineHas && NikoDfu.offlinePath;
+    if(!window.NikoDfu){
+      b.appendChild(el('div','card col','<div class="nm">Nur in der App</div><div class="meta" style="margin-top:4px">Firmware-Update ist nur in der App verfügbar (nicht in der Web-Vorschau).</div>'));
+      s.appendChild(b); return;
+    }
+    if(!fwNative){
+      b.appendChild(el('div','card col','<div class="nm">App aktualisieren</div><div class="meta" style="margin-top:4px">Der neue Firmware-Ablauf braucht die aktuelle App-Version. Bitte die neueste APK installieren.</div>'));
+      s.appendChild(b); return;
     }
 
-    b.appendChild(el('div','grp','2 · Flashen (Nordic Secure DFU)'));
-    b.appendChild(el('div','banner','⚠︎ Ein abgebrochener Flash kann den Melder unbrauchbar machen, bis eine gültige Firmware eingespielt ist. Während des Updates die Stromversorgung nicht trennen. Erst an einem Opfer-Melder testen.'));
-    if(!window.NikoDfu){
-      b.appendChild(el('div','hint','Firmware-Flash ist nur in der App verfügbar (nicht in der Web-Vorschau).'));
-    } else {
-      const fl=el('button','done', state.fwFileBin?'Firmware einspielen':'Erst Firmware laden');
-      fl.disabled=!state.fwFileBin; if(!state.fwFileBin)fl.style.opacity='.5';
-      fl.onclick=()=>{ if(!state.fwFileBin){toast('Erst Firmware-ZIP laden');return;}
-        modal('Firmware flashen','Jetzt „'+(d?d.name:'Melder')+'" per Nordic DFU aktualisieren? Strom nicht trennen.','Flashen',()=>{
-          state.dfu={state:'starting'}; screenFirmware();
-          NikoDfu.start(d.address, d.name||'Niko', state.fwFileBin); }); };
-      b.appendChild(fl);
+    b.appendChild(el('div','grp','Firmware'));
+    const vc=el('div','card flat'); vc.innerHTML='<div class="gr"><div class="nm">Firmware-Version</div></div><div class="val">v'+ver+(hasOff?'  ·  offline ✓':'')+'</div>'; b.appendChild(vc);
+
+    if(step==='checking'||step==='check'){
+      b.appendChild(el('div','card col','<div class="nm">Version wird geprüft …</div><div style="height:10px;background:#eee;border-radius:6px;margin-top:10px;overflow:hidden"><div class="dfu-indet"></div></div>'));
     }
-    b.appendChild(el('div','hint','Die Melder nutzen einen Nordic-nRF-Chip; das Cloud-ZIP ist ein Nordic-DFU-Paket. Der Ablauf (Enter-Bootloader, Reconnect, gesicherte Übertragung) läuft über die Nordic-DFU-Bibliothek.'));
+    else if(step==='downloading'){
+      b.appendChild(el('div','card col','<div class="nm">Firmware wird geladen …</div><div style="height:10px;background:#eee;border-radius:6px;margin-top:10px;overflow:hidden"><div class="dfu-indet"></div></div>'));
+    }
+    else if(step==='error'){
+      const ec=el('div','card col'); ec.style.border='1.5px solid #e8503a';
+      ec.innerHTML='<div class="nm" style="color:#e8503a">Problem</div><div class="meta" style="margin-top:6px">'+(state.fw.msg||'Unbekannter Fehler')+'</div>';
+      b.appendChild(ec);
+      const rb=el('button','btnline','Erneut versuchen'); rb.onclick=()=>fwCheck(); b.appendChild(rb);
+    }
+    else if(step==='need'){
+      const oc=el('label','card'); oc.style.cssText='display:flex;align-items:center;gap:12px;cursor:pointer';
+      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=(state.fw.offline!==false); cb.style.cssText='width:20px;height:20px;flex:0 0 auto';
+      cb.onchange=()=>{ state.fw.offline=cb.checked; };
+      const lbl=el('div','','<div class="nm">Offline speichern</div><div class="meta">Damit du es nicht jedes Mal neu laden musst.</div>');
+      oc.appendChild(cb); oc.appendChild(lbl); b.appendChild(oc);
+      const dlb=el('button','done','Firmware herunterladen'); dlb.onclick=()=>fwDownload(); b.appendChild(dlb);
+    }
+    else if(step==='ready'){
+      b.appendChild(el('div','card col','<div class="nm" style="color:#2fb457">✓ Firmware bereit</div><div class="meta" style="margin-top:4px">v'+ver+' ist geladen und kann eingespielt werden.</div>'));
+      b.appendChild(el('div','banner','⚠︎ Während des Updates die Stromversorgung nicht trennen. Ein abgebrochener Flash kann den Melder unbrauchbar machen – bitte zuerst an einem Opfer-Melder testen.'));
+      const fl=el('button','done','Firmware installieren'); fl.onclick=()=>{
+        modal('Firmware installieren','Jetzt „'+(d?(manualShort(manualArt(d))||d.name):'Melder')+'" auf v'+ver+' aktualisieren? Strom nicht trennen.','Installieren',()=>{
+          state.dfu={state:'starting'}; state.dfuLog=[]; screenFirmware();
+          NikoDfu.start(d.address, d.name||'Niko', NikoDfu.offlinePath(key));
+        });
+      }; b.appendChild(fl);
+      if(hasOff){ const del=el('button','btnline','Offline-Kopie löschen'); del.onclick=()=>{ NikoDfu.offlineDelete(key); state.fw.step='need'; state.fw.info=null; fwCheck(); }; b.appendChild(del); }
+    }
+
+    const adv=el('div','linklt','Andere Version …'); adv.style.marginTop='10px';
+    adv.onclick=()=>{ modalPrompt('Firmware-Version','Versionsnummer',String(ver),'Übernehmen',v=>{ const n=parseInt(v); if(!isNaN(n)){ state.fw={ver:n,offline:(state.fw.offline!==false),step:'check'}; fwCheck(); } }); };
+    b.appendChild(adv);
+
+    if(step==='check'){ setTimeout(()=>{ if(state.fw&&state.fw.step==='check')fwCheck(); },30); }
   }
   s.appendChild(b);
 }
@@ -820,7 +891,11 @@ on('dfu',o=>{ state.dfu=Object.assign({},o); state.dfu.t=Date.now();
   else if(!last||last.state!==o.state) state.dfuLog.push(Object.assign({t:Date.now()},o));
   if(['starting','connecting'].includes(o.state)&&(!last)) state.dfuStart=Date.now();
   if($('#s-firmware').classList.contains('on'))screenFirmware();
-  if(o.state==='completed')toast('Firmware-Update fertig'); if(o.state==='error')toast('DFU-Fehler: '+(o.message||o.code)); if(o.state==='aborted')toast('DFU abgebrochen'); });
+  if(o.state==='completed'){ toast('Firmware-Update fertig');
+    // Offline-Kopie entfernen, wenn der Haken nicht gesetzt war
+    if(state.fw && state.fw.offline===false && window.NikoDfu && NikoDfu.offlineDelete){ try{ NikoDfu.offlineDelete(fwKey(state.fw.ver||FW_DEFAULT_VER)); }catch(_){} }
+  }
+  if(o.state==='error')toast('DFU-Fehler: '+(o.message||o.code)); if(o.state==='aborted')toast('DFU abgebrochen'); });
 
 on('manual',o=>{
   if(o.state==='done') toast('Handbuch offline gespeichert ('+Math.round((o.bytes||0)/1024)+' KB)');
