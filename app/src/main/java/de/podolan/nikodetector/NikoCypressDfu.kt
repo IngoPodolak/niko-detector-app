@@ -175,7 +175,6 @@ class NikoCypressDfu(private val ctx: Context, private val post: (String) -> Uni
     private fun cyjump(o: JSONObject) = post(o.put("type", "cyjump").toString())
 
     @SuppressLint("MissingPermission")
-    @SuppressLint("MissingPermission")
     private fun connectApp(address: String): Boolean {
         val dev = mgr.adapter.getRemoteDevice(address)
         jConnLatch = CountDownLatch(1); jReady = false; jWrite = null
